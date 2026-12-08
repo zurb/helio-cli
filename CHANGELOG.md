@@ -1,9 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.15.0
 
 Ships against zurb/helio ZURB-4800 (the Helio CLI OAuth app). Browser sign-in
-needs it in production; API keys work as before either way.
+needs it in production, so publish this after that Helio change deploys; API
+keys work as before either way.
 
 ### Added
 - **Sign in through the browser.** `helio-cli auth login` now opens Helio,
