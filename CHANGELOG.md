@@ -1,5 +1,42 @@
 # Changelog
 
+## Unreleased
+
+Ships against zurb/helio ZURB-4800 (the Helio CLI OAuth app). Browser sign-in
+needs it in production; API keys work as before either way.
+
+### Added
+- **Sign in through the browser.** `helio-cli auth login` now opens Helio,
+  you sign in as usual and click Authorize, and the CLI is signed in as you.
+  No API keys to find and paste. The sign-in lasts 30 days (like
+  `zurb login`'s) and acts as you, in the account you last had open in Helio.
+  Under the hood: a one-time server on 127.0.0.1, PKCE (S256), and the Helio
+  CLI OAuth app (client ID `helio-cli`); requests send
+  `Authorization: Bearer` (ZURB-4800).
+- `auth login --api-keys` pastes an account's API ID and token the old way.
+  `--api-id` / `--api-token` still work and imply it.
+- `HELIO_ACCESS_TOKEN` passes a browser sign-in token in, for tools that sign
+  in on your behalf. It beats `HELIO_API_ID` / `HELIO_API_TOKEN`; the
+  `--api-id` / `--api-token` flags beat both.
+- `auth status` says how you're signed in (`method`: `browser` or
+  `api_keys`), as whom, and until when, and now follows flags and environment
+  variables, not only the saved config.
+- `auth logout` revokes the browser sign-in at Helio before forgetting it.
+- `doctor` checks the browser sign-in (warns three days before it runs out,
+  fails once it has) and now follows `--base-url`.
+
+### Changed
+- `auth login` saves one kind of credentials: a browser sign-in replaces
+  saved API keys, and saving API keys revokes a browser sign-in.
+- A 401 on a browser sign-in says to run `helio-cli auth login` again,
+  instead of "Invalid API Credentials".
+- `config show` hides the access token.
+
+### Fixed
+- `auth login --api-id <id> --api-token <token>` ignored the flags and asked
+  for them anyway: the top-level `--api-id` / `--api-token` options took them
+  first. Both placements work now.
+
 ## 0.14.0
 
 Ships against zurb/helio#5144 (edit-question keeps the section), #5145

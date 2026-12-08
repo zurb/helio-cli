@@ -10,7 +10,18 @@ export interface HelioConfig {
   'api-id'?: string;
   'api-token'?: string;
   'base-url'?: string;
+  /** From browser sign-in (`helio-cli auth login`): acts as the person who signed in. */
+  'access-token'?: string;
+  /** ISO time the access token stops working. */
+  'token-expires-at'?: string;
+  /** Email of the person who signed in, for `auth status`. */
+  'signed-in-as'?: string;
 }
+
+/** How a command authenticates: a browser sign-in token, or an account's API ID and token. */
+export type Credentials =
+  | { baseUrl: string; accessToken: string }
+  | { baseUrl: string; apiId: string; apiToken: string };
 
 export interface GlobalOptions {
   output?: 'json' | 'text';

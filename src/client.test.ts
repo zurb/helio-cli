@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { HelioClient } from './client.js';
+import { HelioClient, SIGN_IN_EXPIRED } from './client.js';
 import { HelioApiError } from './types.js';
 
 // ─── Fetch mock plumbing ─────────────────────────────────────────────────────
@@ -163,5 +163,34 @@ describe('HelioClient — response handling', () => {
   it('throws HelioApiError on non-ok text responses', async () => {
     nextResponse = () => new Response('nope', { status: 500, headers: { 'content-type': 'text/plain' } });
     await expect(makeClient().get('tests')).rejects.toBeInstanceOf(HelioApiError);
+  });
+});
+
+// ─── Browser sign-in (ZURB-4800) ─────────────────────────────────────────────
+
+describe('HelioClient — browser sign-in token', () => {
+  const tokenClient = () => new HelioClient({ baseUrl: 'https://my.helio.app', accessToken: 'tok-abc' });
+
+  it('sends Authorization: Bearer and no API key headers', async () => {
+    await tokenClient().get('tests');
+    const headers = calls[0].init.headers;
+    expect(headers.Authorization).toBe('Bearer tok-abc');
+    expect(headers['X-API-ID']).toBeUndefined();
+    expect(headers['X-API-TOKEN']).toBeUndefined();
+  });
+
+  it('sends the Bearer header on multipart uploads too', async () => {
+    await tokenClient().postMultipart('assets', new FormData());
+    expect(calls[0].init.headers.Authorization).toBe('Bearer tok-abc');
+  });
+
+  it('turns a 401 into "sign in again"', async () => {
+    nextResponse = () => new Response('Invalid API Credentials', { status: 401, headers: { 'content-type': 'text/plain' } });
+    await expect(tokenClient().get('tests')).rejects.toThrow(SIGN_IN_EXPIRED);
+  });
+
+  it('keeps the API-key wording for API keys', async () => {
+    nextResponse = () => new Response('Invalid API Credentials', { status: 401, headers: { 'content-type': 'text/plain' } });
+    await expect(makeClient().get('tests')).rejects.toThrow('Invalid API Credentials');
   });
 });

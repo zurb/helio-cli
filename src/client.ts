@@ -1,14 +1,24 @@
 import { HelioApiError } from './types.js';
+import type { Credentials } from './types.js';
+
+/** What a 401 means when the CLI signed in through the browser: the token ran out or was revoked. */
+export const SIGN_IN_EXPIRED = 'Your Helio sign-in has expired or was revoked. Run `helio-cli auth login` to sign in again.';
 
 export class HelioClient {
   private baseUrl: string;
-  private apiId: string;
-  private apiToken: string;
+  private credentials: Credentials;
 
-  constructor(opts: { baseUrl: string; apiId: string; apiToken: string }) {
-    this.baseUrl = opts.baseUrl.replace(/\/+$/, '');
-    this.apiId = opts.apiId;
-    this.apiToken = opts.apiToken;
+  constructor(credentials: Credentials) {
+    this.baseUrl = credentials.baseUrl.replace(/\/+$/, '');
+    this.credentials = credentials;
+  }
+
+  /** Bearer for a browser sign-in (ZURB-4800), X-API-ID / X-API-TOKEN for an account's API keys. */
+  private authHeaders(): Record<string, string> {
+    const c = this.credentials;
+    return 'accessToken' in c
+      ? { Authorization: `Bearer ${c.accessToken}` }
+      : { 'X-API-ID': c.apiId, 'X-API-TOKEN': c.apiToken };
   }
 
   private buildUrl(path: string, params?: Record<string, unknown>): string {
@@ -35,8 +45,7 @@ export class HelioClient {
   ): Promise<unknown> {
     const url = this.buildUrl(path, opts?.params);
     const headers: Record<string, string> = {
-      'X-API-ID': this.apiId,
-      'X-API-TOKEN': this.apiToken,
+      ...this.authHeaders(),
       Accept: 'application/json',
     };
 
@@ -53,6 +62,9 @@ export class HelioClient {
   }
 
   private async parseResponse(res: Response): Promise<unknown> {
+    if (res.status === 401 && 'accessToken' in this.credentials) {
+      throw new HelioApiError(401, { error: SIGN_IN_EXPIRED });
+    }
     if (res.status === 204 || res.headers.get('content-length') === '0') {
       if (!res.ok) throw new HelioApiError(res.status, '');
       return {};
@@ -81,8 +93,7 @@ export class HelioClient {
     const res = await fetch(this.buildUrl(path), {
       method: 'POST',
       headers: {
-        'X-API-ID': this.apiId,
-        'X-API-TOKEN': this.apiToken,
+        ...this.authHeaders(),
         Accept: 'application/json',
       },
       body: form,

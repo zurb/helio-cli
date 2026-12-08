@@ -1,0 +1,112 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Command } from 'commander';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+// A throwaway ~/.helio-cli, and stand-ins for the browser flow so nothing opens a browser.
+const home = vi.hoisted(() => ({ dir: '' }));
+vi.mock('node:os', async (importOriginal) => {
+  const os = await importOriginal<typeof import('node:os')>();
+  return { ...os, homedir: () => home.dir };
+});
+home.dir = mkdtempSync(join(tmpdir(), 'helio-cli-auth-'));
+
+const login = vi.hoisted(() => ({
+  browserLogin: vi.fn(),
+  signedInUser: vi.fn(),
+  revokeToken: vi.fn(),
+}));
+vi.mock('../login.js', () => login);
+
+const { registerAuthCommand } = await import('./auth.js');
+const { readConfig, writeConfig } = await import('../config.js');
+
+const future = new Date(Date.now() + 30 * 86_400_000).toISOString();
+let statusCalls: Array<Record<string, string>>;
+
+function program(): Command {
+  // The same top-level options index.ts defines, which is what makes flag placement matter.
+  const p = new Command()
+    .exitOverride()
+    .option('--output <format>', '', 'text')
+    .option('--api-id <id>')
+    .option('--api-token <token>')
+    .option('--base-url <url>');
+  registerAuthCommand(p);
+  return p;
+}
+
+const run = (...args: string[]) => program().parseAsync(['node', 'helio-cli', ...args]);
+
+beforeEach(() => {
+  writeConfig({});
+  for (const k of ['HELIO_ACCESS_TOKEN', 'HELIO_API_ID', 'HELIO_API_TOKEN', 'HELIO_BASE_URL']) delete process.env[k];
+  login.browserLogin.mockReset().mockResolvedValue({ accessToken: 'tok-new', expiresAt: future });
+  login.signedInUser.mockReset().mockResolvedValue({ email: 'robin@example.com' });
+  login.revokeToken.mockReset().mockResolvedValue(true);
+  statusCalls = [];
+  vi.stubGlobal('fetch', vi.fn(async (_url: string | URL, init?: RequestInit) => {
+    statusCalls.push((init?.headers ?? {}) as Record<string, string>);
+    return new Response(JSON.stringify({ status: 'Okay!' }), { status: 200, headers: { 'content-type': 'application/json' } });
+  }));
+  vi.spyOn(console, 'log').mockImplementation(() => {});
+  vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+});
+
+afterAll(() => {
+  vi.unstubAllGlobals();
+  rmSync(home.dir, { recursive: true, force: true });
+});
+
+describe('auth login', () => {
+  it('signs in through the browser by default, saves the token and drops API keys', async () => {
+    writeConfig({ 'api-id': 'old-id', 'api-token': 'old-key' });
+    await run('auth', 'login');
+
+    expect(login.browserLogin).toHaveBeenCalledWith('https://my.helio.app', expect.anything());
+    expect(statusCalls[0].Authorization).toBe('Bearer tok-new');
+    expect(readConfig()).toEqual({ 'access-token': 'tok-new', 'token-expires-at': future, 'signed-in-as': 'robin@example.com' });
+  });
+
+  it('revokes the token it replaces', async () => {
+    writeConfig({ 'access-token': 'tok-old', 'token-expires-at': future });
+    await run('auth', 'login');
+    expect(login.revokeToken).toHaveBeenCalledWith('https://my.helio.app', 'tok-old');
+  });
+
+  it('takes --api-id / --api-token after `auth login` without opening the browser', async () => {
+    await run('auth', 'login', '--api-id', 'id-1', '--api-token', 'key-1');
+
+    expect(login.browserLogin).not.toHaveBeenCalled();
+    expect(statusCalls[0]['X-API-ID']).toBe('id-1');
+    expect(readConfig()).toEqual({ 'api-id': 'id-1', 'api-token': 'key-1' });
+  });
+
+  it('takes them before `auth login` too', async () => {
+    await run('--api-id', 'id-2', '--api-token', 'key-2', 'auth', 'login');
+    expect(login.browserLogin).not.toHaveBeenCalled();
+    expect(readConfig()).toEqual({ 'api-id': 'id-2', 'api-token': 'key-2' });
+  });
+
+  it('retires a browser sign-in when API keys are saved', async () => {
+    writeConfig({ 'access-token': 'tok-old', 'token-expires-at': future, 'signed-in-as': 'robin@example.com' });
+    await run('auth', 'login', '--api-id', 'id-3', '--api-token', 'key-3');
+    expect(login.revokeToken).toHaveBeenCalledWith('https://my.helio.app', 'tok-old');
+    expect(readConfig()).toEqual({ 'api-id': 'id-3', 'api-token': 'key-3' });
+  });
+
+  it('signs in against --base-url', async () => {
+    await run('auth', 'login', '--base-url', 'http://localhost:3000');
+    expect(login.browserLogin).toHaveBeenCalledWith('http://localhost:3000', expect.anything());
+  });
+});
+
+describe('auth logout', () => {
+  it('revokes the browser sign-in and clears every credential', async () => {
+    writeConfig({ 'access-token': 'tok', 'token-expires-at': future, 'signed-in-as': 'robin@example.com', 'base-url': 'http://keep' });
+    await run('auth', 'logout');
+    expect(login.revokeToken).toHaveBeenCalledWith('http://keep', 'tok');
+    expect(readConfig()).toEqual({ 'base-url': 'http://keep' });
+  });
+});
