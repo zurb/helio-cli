@@ -1,5 +1,47 @@
 # Changelog
 
+## 0.16.0
+
+Ships against zurb/helio ZURB-4813 (choosing the account a browser sign-in
+works in). Publish this after that Helio change deploys. Against an older
+Helio, a chosen account is ignored and the CLI warns once; `accounts` commands
+say Helio doesn't support choosing an account yet.
+
+### Added
+- **Choose the account a browser sign-in works in.** A browser sign-in used to
+  follow whichever account was last picked in the Helio web app, so switching
+  accounts in a browser tab moved your next command. Now the CLI remembers its
+  own choice and sends it as `X-Helio-Account` on every request (ZURB-4813).
+- `helio-cli accounts list [--search <text>]` lists the accounts you can work
+  in and marks the current one. Helio admins can search every account.
+- `helio-cli accounts use <name or id>` works there from now on. Helio checks
+  the account before it is saved. Names match case-insensitively: an exact
+  name wins, else a single partial match, else the error lists the matches.
+- `helio-cli accounts current` says where the next command will work and why;
+  `helio-cli accounts clear` goes back to following the web app.
+- `--account <name or id>` on any command works somewhere else for that
+  command, and `HELIO_ACCOUNT` does the same from the environment (including
+  for a token in `HELIO_ACCESS_TOKEN`, which is what `zurb helio` passes).
+  Precedence: `--account`, `HELIO_ACCOUNT`, the saved account, the web app's.
+- `auth login` asks which account to work in when you can use more than one
+  and you're at a terminal (Enter keeps the current one); otherwise it keeps
+  the account chosen earlier if Helio still allows it, or the web app's.
+- Writes print the account they landed in on stderr, once per command:
+  `Account: Zazzle`, or `Account: ZURB (all accounts)` for a Helio admin
+  working as ZURB. Text mode with a browser sign-in only.
+
+### Changed
+- `auth status` and `doctor` name the account commands work in and how it was
+  chosen. A refused account is reported as an account problem, not as a
+  rejected sign-in.
+- `auth logout`, and saving API keys, forget the saved account with the
+  browser sign-in.
+- `--account-id` on `projects create` and `assets` now reaches any account your
+  browser sign-in can use. Helio answers 403 for one you can't use and 404 for
+  one that doesn't exist, instead of quietly using the web app's account.
+- `--account` with API keys is an error: API keys always work in their own
+  account.
+
 ## 0.15.0
 
 Ships against zurb/helio ZURB-4800 (the Helio CLI OAuth app). Browser sign-in

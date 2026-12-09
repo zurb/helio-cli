@@ -1,10 +1,12 @@
 import { existsSync } from 'node:fs';
 import { Command } from 'commander';
-import { CONFIG_FILE, findCredentials, isExpired, resolveBaseUrl } from '../config.js';
+import { CONFIG_FILE, findAccountChoice, findCredentials, isExpired, resolveBaseUrl } from '../config.js';
 import { HelioApiError } from '../types.js';
 import type { Credentials, GlobalOptions } from '../types.js';
 import { ENV_TOKEN_REJECTED, HelioClient } from '../client.js';
 import { isJsonMode, printJson, withErrorHandling } from '../output.js';
+import { describeReport, reportAccount, type AccountReport } from './accounts.js';
+import { isAccountRefusal } from '../accounts.js';
 import {
   fetchLatestVersion,
   isNewerVersion,
@@ -38,6 +40,10 @@ export function buildVersionCheck(current: string, latest: string | null): Check
 
 /** The API connection check when `status` failed: rejected credentials (by HTTP status) or unreachable. */
 export function buildConnectionFailure(err: unknown, tokenFromEnv: boolean): Check {
+  // Helio refusing the chosen account (ZURB-4813) isn't a problem with the sign-in.
+  if (err instanceof HelioApiError && isAccountRefusal(err.status, err.body)) {
+    return { name: 'Account', status: 'fail', message: `can't be used: ${err.message}` };
+  }
   if (err instanceof HelioApiError && (err.status === 401 || err.status === 403)) {
     return {
       name: 'API connection',
@@ -47,6 +53,15 @@ export function buildConnectionFailure(err: unknown, tokenFromEnv: boolean): Che
   }
   const msg = err instanceof Error ? err.message : String(err);
   return { name: 'API connection', status: 'fail', message: `Unreachable: ${msg}` };
+}
+
+/** The account check (ZURB-4813): where commands will work, and whether a chosen account is usable. */
+export function buildAccountCheck(report: AccountReport): Check {
+  if (report.state === 'error') return { name: 'Account', status: 'fail', message: describeReport(report) };
+  if (report.state === 'unsupported' && report.source !== 'api_key' && report.source !== 'web_app') {
+    return { name: 'Account', status: 'warn', message: describeReport(report) };
+  }
+  return { name: 'Account', status: 'pass', message: describeReport(report) };
 }
 
 export function registerDoctorCommand(program: Command, currentVersion: string): void {
@@ -89,7 +104,8 @@ export function registerDoctorCommand(program: Command, currentVersion: string):
             status: soon ? 'warn' : 'pass',
             message: `Browser sign-in${who}${found.from === 'env' ? ' (HELIO_ACCESS_TOKEN)' : ''}${until ? `, until ${until}` : ''}`,
           });
-          creds = { baseUrl, accessToken: found.accessToken, fromEnv: found.from === 'env' };
+          const account = findAccountChoice(globalOpts);
+          creds = { baseUrl, accessToken: found.accessToken, fromEnv: found.from === 'env', ...(account ? { account } : {}) };
         }
       } else if (found.kind === 'keys') {
         checks.push({ name: 'API ID', status: 'pass', message: found.apiId });
@@ -112,6 +128,7 @@ export function registerDoctorCommand(program: Command, currentVersion: string):
         try {
           await client.get('status');
           checks.push({ name: 'API connection', status: 'pass', message: 'Authenticated successfully' });
+          checks.push(buildAccountCheck(await reportAccount(client, creds)));
         } catch (err) {
           checks.push(buildConnectionFailure(err, 'fromEnv' in creds && Boolean(creds.fromEnv)));
         }

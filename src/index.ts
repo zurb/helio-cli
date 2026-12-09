@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { Command } from 'commander';
 import { registerAuthCommand } from './commands/auth.js';
+import { registerAccountsCommand } from './commands/accounts.js';
 import { registerConfigCommand } from './commands/config-cmd.js';
 import { registerStatusCommand } from './commands/status.js';
 import { registerDoctorCommand } from './commands/doctor.js';
@@ -36,6 +37,7 @@ program
   .option('--api-id <id>', 'API ID (overrides config/env)')
   .option('--api-token <token>', 'API token (overrides config/env)')
   .option('--base-url <url>', 'Base URL (default: https://my.helio.app)')
+  .option('--account <name-or-id>', 'Work in this account for this command (browser sign-in; see `helio-cli accounts`)')
   .exitOverride()
   .configureOutput({
     writeErr: str => {
@@ -62,6 +64,7 @@ program
 
 // Core commands
 registerAuthCommand(program);
+registerAccountsCommand(program);
 registerConfigCommand(program);
 registerStatusCommand(program);
 registerDoctorCommand(program, pkg.version);
