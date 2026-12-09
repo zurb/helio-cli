@@ -26,34 +26,49 @@ helio-cli update
 
 ## Authentication
 
-Get your API ID and Token from [my.helio.app/account/organization](https://my.helio.app/account/organization) (scroll to the API section).
+```bash
+helio-cli auth login
+```
+
+Your browser opens Helio. Sign in as usual and click **Authorize**, and the CLI is signed in as you. The sign-in lasts 30 days; run `helio-cli auth login` again when it runs out. Commands act as you, in the Helio account you last had open in Helio, the same way the web app does.
 
 ```bash
-# Interactive login
-helio-cli auth login
+helio-cli auth status    # who you're signed in as, and until when
+helio-cli auth logout    # revoke the sign-in and forget it
+helio-cli doctor         # check everything works
+```
 
-# Or set credentials directly
-helio-cli config set api-id YOUR_API_ID
-helio-cli config set api-token YOUR_API_TOKEN
+How it works: `auth login` starts a one-time server on `127.0.0.1`, opens Helio's authorize page for the Helio CLI app, and trades the code Helio sends back, with a PKCE verifier only it knows, for a token. Nothing to copy or paste. If the browser doesn't open, the URL is printed; open it on the same computer.
+
+### API keys (scripts and CI)
+
+For scripts, CI, or a machine without a browser, use an account's API keys. Get them from [my.helio.app/account/organization](https://my.helio.app/account/organization) (scroll to the API section). They act as the account, not a person, and don't expire.
+
+```bash
+# Paste them in
+helio-cli auth login --api-keys
+
+# Or pass them
+helio-cli auth login --api-id YOUR_API_ID --api-token YOUR_API_TOKEN
 
 # Or use environment variables
 export HELIO_API_ID=your_id
 export HELIO_API_TOKEN=your_token
-
-# Verify everything works
-helio-cli doctor
 ```
+
+`auth login` saves one kind or the other: signing in through the browser replaces saved API keys, and saving API keys revokes a browser sign-in.
 
 Credential precedence (first wins):
 
 1. CLI flags (`--api-id`, `--api-token`)
-2. Environment variables (`HELIO_API_ID`, `HELIO_API_TOKEN`)
-3. Config file (`~/.helio-cli/config.json`)
+2. `HELIO_ACCESS_TOKEN` (a browser sign-in token, for tools that sign in for you)
+3. Environment variables (`HELIO_API_ID`, `HELIO_API_TOKEN`)
+4. Config file (`~/.helio-cli/config.json`): the browser sign-in or the API keys `auth login` saved
 
 ## Recommended workflow
 
 ```bash
-helio-cli auth login                              # authenticate
+helio-cli auth login                              # sign in through the browser
 helio-cli projects list --output json             # find your project
 helio-cli tests ux-metric-types --output json     # pick metrics FIRST — they build validated, scored sections
 helio-cli tests create --dry-run ...              # validate before creating

@@ -1,5 +1,27 @@
 import { describe, it, expect } from 'vitest';
-import { buildVersionCheck } from './doctor.js';
+import { buildConnectionFailure, buildVersionCheck } from './doctor.js';
+import { ENV_TOKEN_REJECTED, SIGN_IN_EXPIRED } from '../client.js';
+import { HelioApiError } from '../types.js';
+
+describe('buildConnectionFailure', () => {
+  it('reports rejected credentials by status, whatever the message says', () => {
+    for (const err of [new HelioApiError(401, { error: SIGN_IN_EXPIRED }), new HelioApiError(403, 'Forbidden')]) {
+      expect(buildConnectionFailure(err, false)).toEqual({ name: 'API connection', status: 'fail', message: 'Credentials rejected by API' });
+    }
+  });
+
+  it('points a rejected HELIO_ACCESS_TOKEN at zurb login', () => {
+    const check = buildConnectionFailure(new HelioApiError(401, { error: ENV_TOKEN_REJECTED }), true);
+    expect(check.status).toBe('fail');
+    expect(check.message).toContain('zurb login');
+  });
+
+  it('reports anything else as unreachable', () => {
+    expect(buildConnectionFailure(new Error('fetch failed'), true)).toEqual({
+      name: 'API connection', status: 'fail', message: 'Unreachable: fetch failed',
+    });
+  });
+});
 
 describe('buildVersionCheck', () => {
   it('passes when the CLI is up to date', () => {

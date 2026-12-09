@@ -1,7 +1,9 @@
 import { existsSync } from 'node:fs';
 import { Command } from 'commander';
-import { CONFIG_FILE, getConfigValue } from '../config.js';
-import { HelioClient } from '../client.js';
+import { CONFIG_FILE, findCredentials, isExpired, resolveBaseUrl } from '../config.js';
+import { HelioApiError } from '../types.js';
+import type { Credentials, GlobalOptions } from '../types.js';
+import { ENV_TOKEN_REJECTED, HelioClient } from '../client.js';
 import { isJsonMode, printJson, withErrorHandling } from '../output.js';
 import {
   fetchLatestVersion,
@@ -34,6 +36,19 @@ export function buildVersionCheck(current: string, latest: string | null): Check
   return { name: 'CLI version', status: 'pass', message: `${current} (up to date)` };
 }
 
+/** The API connection check when `status` failed: rejected credentials (by HTTP status) or unreachable. */
+export function buildConnectionFailure(err: unknown, tokenFromEnv: boolean): Check {
+  if (err instanceof HelioApiError && (err.status === 401 || err.status === 403)) {
+    return {
+      name: 'API connection',
+      status: 'fail',
+      message: tokenFromEnv ? ENV_TOKEN_REJECTED : 'Credentials rejected by API',
+    };
+  }
+  const msg = err instanceof Error ? err.message : String(err);
+  return { name: 'API connection', status: 'fail', message: `Unreachable: ${msg}` };
+}
+
 export function registerDoctorCommand(program: Command, currentVersion: string): void {
   program
     .command('doctor')
@@ -53,44 +68,52 @@ export function registerDoctorCommand(program: Command, currentVersion: string):
         });
       }
 
-      // 2. API ID configured
-      const apiId =
-        process.env.HELIO_API_ID || getConfigValue('api-id');
-      if (apiId) {
-        checks.push({ name: 'API ID', status: 'pass', message: apiId });
-      } else {
-        checks.push({ name: 'API ID', status: 'fail', message: 'Not set' });
-      }
-
-      // 3. API Token configured
-      const apiToken =
-        process.env.HELIO_API_TOKEN || getConfigValue('api-token');
-      if (apiToken) {
+      // 2. Credentials: a browser sign-in, or an account's API keys.
+      const globalOpts = program.opts<GlobalOptions>();
+      const found = findCredentials(globalOpts);
+      const baseUrl = resolveBaseUrl(globalOpts);
+      let creds: Credentials | null = null;
+      if (found.kind === 'token') {
+        const who = found.email ? ` as ${found.email}` : '';
+        const until = found.expiresAt ? new Date(found.expiresAt).toLocaleDateString() : null;
+        if (isExpired(found.expiresAt)) {
+          checks.push({
+            name: 'Sign-in',
+            status: 'fail',
+            message: `Browser sign-in${who} expired on ${until}. Run \`helio-cli auth login\`.`,
+          });
+        } else {
+          const soon = found.expiresAt && Date.parse(found.expiresAt) - Date.now() < 3 * 86_400_000;
+          checks.push({
+            name: 'Sign-in',
+            status: soon ? 'warn' : 'pass',
+            message: `Browser sign-in${who}${found.from === 'env' ? ' (HELIO_ACCESS_TOKEN)' : ''}${until ? `, until ${until}` : ''}`,
+          });
+          creds = { baseUrl, accessToken: found.accessToken, fromEnv: found.from === 'env' };
+        }
+      } else if (found.kind === 'keys') {
+        checks.push({ name: 'API ID', status: 'pass', message: found.apiId });
         checks.push({ name: 'API Token', status: 'pass', message: '********' });
+        creds = { baseUrl, apiId: found.apiId, apiToken: found.apiToken };
       } else {
-        checks.push({ name: 'API Token', status: 'fail', message: 'Not set' });
+        checks.push({
+          name: 'Sign-in',
+          status: 'fail',
+          message: 'Not signed in. Run `helio-cli auth login` (or set HELIO_API_ID and HELIO_API_TOKEN).',
+        });
       }
 
-      // 4. Base URL
-      const baseUrl =
-        process.env.HELIO_BASE_URL ||
-        getConfigValue('base-url') ||
-        'https://my.helio.app';
+      // 3. Base URL
       checks.push({ name: 'Base URL', status: 'pass', message: baseUrl });
 
-      // 5. API reachable + credentials valid
-      if (apiId && apiToken) {
-        const client = new HelioClient({ baseUrl, apiId, apiToken });
+      // 4. API reachable + credentials valid
+      if (creds) {
+        const client = new HelioClient(creds);
         try {
           await client.get('status');
           checks.push({ name: 'API connection', status: 'pass', message: 'Authenticated successfully' });
         } catch (err) {
-          const msg = err instanceof Error ? err.message : String(err);
-          if (msg.includes('Invalid API Credentials') || msg.includes('401')) {
-            checks.push({ name: 'API connection', status: 'fail', message: 'Credentials rejected by API' });
-          } else {
-            checks.push({ name: 'API connection', status: 'fail', message: `Unreachable: ${msg}` });
-          }
+          checks.push(buildConnectionFailure(err, 'fromEnv' in creds && Boolean(creds.fromEnv)));
         }
       } else {
         checks.push({ name: 'API connection', status: 'fail', message: 'Skipped (missing credentials)' });

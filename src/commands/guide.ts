@@ -8,15 +8,14 @@ const GUIDE = `
 
 \x1b[1m1. AUTHENTICATION\x1b[0m
 
-  Get your API ID and Token from \x1b[4mhttps://my.helio.app/account/organization\x1b[0m (scroll to API section).
-
-  Log in interactively:
+  Sign in through your browser (opens Helio; click Authorize):
     $ helio-cli auth login
 
-  Or set credentials directly:
-    $ helio-cli config set api-id YOUR_API_ID
-    $ helio-cli config set api-token YOUR_API_TOKEN
+  The sign-in acts as you, in the Helio account you last had open, and lasts 30 days.
 
+  For scripts and CI, use an account's API keys instead. Get them from
+  \x1b[4mhttps://my.helio.app/account/organization\x1b[0m (scroll to API section), then:
+    $ helio-cli auth login --api-keys
   Or use environment variables:
     $ export HELIO_API_ID=your_id
     $ export HELIO_API_TOKEN=your_token
@@ -458,8 +457,9 @@ const GUIDE = `
 
   Credential precedence (first wins):
     1. CLI flags (--api-id, --api-token)
-    2. Environment variables (HELIO_API_ID, HELIO_API_TOKEN)
-    3. Config file (~/.helio-cli/config.json)
+    2. HELIO_ACCESS_TOKEN (a browser sign-in token)
+    3. Environment variables (HELIO_API_ID, HELIO_API_TOKEN)
+    4. Config file (~/.helio-cli/config.json): the browser sign-in or API keys auth login saved
 `;
 
 export const GUIDE_JSON = {
@@ -478,9 +478,12 @@ export const GUIDE_JSON = {
   metrics_first: 'Choose UX metrics before writing questions. A tagged metric auto-builds its sections with validated, non-leading wording and returns a 0-100 score with a threshold label, comparable across waves and rolled into the test Overall Score. A hand-written question that resembles a metric (an NPS you typed yourself, "How easy was signup?") returns only an answer distribution and scores nothing. Write custom questions for what the metrics do not cover.',
   commands: {
     auth: {
-      login: { description: 'Set up API credentials', args: '--api-id <id> --api-token <token>' },
-      status: { description: 'Check authentication status' },
-      logout: { description: 'Remove stored credentials' },
+      login: {
+        description: 'Sign in through the browser (opens Helio, the person clicks Authorize; lasts 30 days). --api-keys, or --api-id/--api-token, saves an account\'s API keys instead',
+        args: '[--api-keys | --api-id <id> --api-token <token>]',
+      },
+      status: { description: 'Check who the CLI is signed in as (browser sign-in or API keys) and that Helio accepts it' },
+      logout: { description: 'Revoke the browser sign-in and remove stored credentials' },
     },
     config: {
       set: { description: 'Set config value', args: '<key> <value>', keys: ['api-id', 'api-token', 'base-url'] },
@@ -488,7 +491,7 @@ export const GUIDE_JSON = {
       show: { description: 'Show all config' },
     },
     doctor: {
-      description: 'Diagnose configuration and connectivity issues: config file, credentials, API reachability, Node version, and whether the CLI is up to date',
+      description: 'Diagnose configuration and connectivity issues: config file, sign-in (a browser sign-in warns 3 days before it expires and fails once it has) or API keys, API reachability, Node version, and whether the CLI is up to date',
     },
     update: {
       description: 'Update helio-cli to the latest published version',
@@ -882,7 +885,8 @@ export const GUIDE_JSON = {
     edit_metric_example: 'helio-cli tests edit-question <test-uuid> <section-uuid> --instructions "What impressions does the new design give you?"',
   },
   aliases: { t: 'tests', p: 'projects', cl: 'custom-lists', pt: 'participants', a: 'audiences', ic: 'intercepts', r: 'responses' },
-  credential_precedence: ['1. CLI flags (--api-id, --api-token)', '2. Environment variables (HELIO_API_ID, HELIO_API_TOKEN)', '3. Config file (~/.helio-cli/config.json)'],
+  credential_precedence: ['1. CLI flags (--api-id, --api-token)', '2. HELIO_ACCESS_TOKEN (browser sign-in token)', '3. Environment variables (HELIO_API_ID, HELIO_API_TOKEN)', '4. Config file (~/.helio-cli/config.json): browser sign-in or API keys from auth login'],
+  sign_in_note: 'A browser sign-in acts as the person who signed in, in the Helio account they last had open in Helio. API keys act as the account they belong to.',
 };
 
 export function registerGuideCommand(program: Command): void {

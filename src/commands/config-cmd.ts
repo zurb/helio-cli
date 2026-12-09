@@ -59,8 +59,8 @@ export function registerConfigCommand(program: Command): void {
       withErrorHandling(async () => {
         const config = readConfig();
         const display = { ...config };
-        if (display['api-token']) {
-          display['api-token'] = '********';
+        for (const secret of ['api-token', 'access-token'] as const) {
+          if (display[secret]) display[secret] = '********';
         }
         if (isJsonMode()) {
           printJson(display);

@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync, mkdirSync, chmodSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
-import type { HelioConfig } from './types.js';
+import type { Credentials, HelioConfig } from './types.js';
 
 export const CONFIG_DIR = join(homedir(), '.helio-cli');
 export const CONFIG_FILE = join(CONFIG_DIR, 'config.json');
@@ -47,29 +47,79 @@ export function validConfigKeys(): string[] {
   return [...VALID_KEYS];
 }
 
+export const DEFAULT_BASE_URL = 'https://my.helio.app';
+
+export const NOT_SIGNED_IN =
+  'Not signed in to Helio. Run `helio-cli auth login` to sign in through your browser,\n' +
+  'or use an account\'s API keys:\n' +
+  '  helio-cli auth login --api-keys\n' +
+  'Or use env vars HELIO_API_ID and HELIO_API_TOKEN.';
+
+export function resolveBaseUrl(opts: { baseUrl?: string } = {}): string {
+  return opts.baseUrl || process.env.HELIO_BASE_URL || getConfigValue('base-url') || DEFAULT_BASE_URL;
+}
+
+/** Whether an ISO expiry time has passed. A missing or unreadable one hasn't. */
+export function isExpired(expiresAt: string | undefined, now = Date.now()): boolean {
+  if (!expiresAt) return false;
+  const t = Date.parse(expiresAt);
+  return Number.isFinite(t) && t <= now;
+}
+
+/** Where the credentials a command will use come from, without checking them against Helio. */
+export type CredentialSource =
+  | { kind: 'token'; from: 'env' | 'config'; accessToken: string; expiresAt?: string; email?: string }
+  | { kind: 'keys'; from: 'flags' | 'env' | 'config'; apiId: string; apiToken: string }
+  | { kind: 'none' };
+
+/**
+ * Picks credentials in this order: --api-id / --api-token flags, then HELIO_ACCESS_TOKEN, then
+ * HELIO_API_ID / HELIO_API_TOKEN, then what `helio-cli auth login` saved (a browser sign-in or
+ * API keys; it saves one or the other).
+ */
+export function findCredentials(opts: { apiId?: string; apiToken?: string } = {}): CredentialSource {
+  const flagKeys = Boolean(opts.apiId || opts.apiToken);
+  const envKeys = Boolean(process.env.HELIO_API_ID || process.env.HELIO_API_TOKEN);
+  const config = readConfig();
+
+  if (!flagKeys && process.env.HELIO_ACCESS_TOKEN) {
+    return { kind: 'token', from: 'env', accessToken: process.env.HELIO_ACCESS_TOKEN };
+  }
+  if (!flagKeys && !envKeys && config['access-token']) {
+    return {
+      kind: 'token',
+      from: 'config',
+      accessToken: config['access-token'],
+      expiresAt: config['token-expires-at'],
+      email: config['signed-in-as'],
+    };
+  }
+
+  const apiId = opts.apiId || process.env.HELIO_API_ID || config['api-id'];
+  const apiToken = opts.apiToken || process.env.HELIO_API_TOKEN || config['api-token'];
+  if (!apiId || !apiToken) return { kind: 'none' };
+  return { kind: 'keys', from: flagKeys ? 'flags' : envKeys ? 'env' : 'config', apiId, apiToken };
+}
+
 export function resolveCredentials(opts: {
   apiId?: string;
   apiToken?: string;
   baseUrl?: string;
-}): { apiId: string; apiToken: string; baseUrl: string } {
-  const apiId =
-    opts.apiId || process.env.HELIO_API_ID || getConfigValue('api-id');
-  const apiToken =
-    opts.apiToken || process.env.HELIO_API_TOKEN || getConfigValue('api-token');
-  const baseUrl =
-    opts.baseUrl ||
-    process.env.HELIO_BASE_URL ||
-    getConfigValue('base-url') ||
-    'https://my.helio.app';
+}): Credentials {
+  const baseUrl = resolveBaseUrl(opts);
+  const found = findCredentials(opts);
 
-  if (!apiId || !apiToken) {
-    throw new Error(
-      'Missing API credentials. Set them via:\n' +
-        '  helio-cli config set api-id <your-api-id>\n' +
-        '  helio-cli config set api-token <your-api-token>\n' +
-        'Or use env vars HELIO_API_ID and HELIO_API_TOKEN.',
-    );
+  if (found.kind === 'token') {
+    if (isExpired(found.expiresAt)) {
+      throw new Error(
+        `Your Helio sign-in expired on ${new Date(found.expiresAt!).toLocaleDateString()}. ` +
+          'Run `helio-cli auth login` to sign in again.',
+      );
+    }
+    return found.from === 'env'
+      ? { baseUrl, accessToken: found.accessToken, fromEnv: true }
+      : { baseUrl, accessToken: found.accessToken };
   }
-
-  return { apiId, apiToken, baseUrl };
+  if (found.kind === 'keys') return { baseUrl, apiId: found.apiId, apiToken: found.apiToken };
+  throw new Error(NOT_SIGNED_IN);
 }
