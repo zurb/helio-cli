@@ -30,7 +30,12 @@ keys work as before either way.
 - `auth login` saves one kind of credentials: a browser sign-in replaces
   saved API keys, and saving API keys revokes a browser sign-in.
 - A 401 on a browser sign-in says to run `helio-cli auth login` again,
-  instead of "Invalid API Credentials".
+  instead of "Invalid API Credentials". When the token came from
+  `HELIO_ACCESS_TOKEN` (as `zurb helio` passes it), it says to run
+  `zurb login` instead, since that variable beats anything `auth login`
+  saves. `auth status` and `doctor` word it the same way.
+- `doctor` spots rejected credentials by HTTP status, not by matching the
+  error text.
 - `config show` hides the access token.
 
 ### Fixed

@@ -1,8 +1,9 @@
 import { existsSync } from 'node:fs';
 import { Command } from 'commander';
 import { CONFIG_FILE, findCredentials, isExpired, resolveBaseUrl } from '../config.js';
+import { HelioApiError } from '../types.js';
 import type { Credentials, GlobalOptions } from '../types.js';
-import { HelioClient } from '../client.js';
+import { ENV_TOKEN_REJECTED, HelioClient } from '../client.js';
 import { isJsonMode, printJson, withErrorHandling } from '../output.js';
 import {
   fetchLatestVersion,
@@ -33,6 +34,19 @@ export function buildVersionCheck(current: string, latest: string | null): Check
     };
   }
   return { name: 'CLI version', status: 'pass', message: `${current} (up to date)` };
+}
+
+/** The API connection check when `status` failed: rejected credentials (by HTTP status) or unreachable. */
+export function buildConnectionFailure(err: unknown, tokenFromEnv: boolean): Check {
+  if (err instanceof HelioApiError && (err.status === 401 || err.status === 403)) {
+    return {
+      name: 'API connection',
+      status: 'fail',
+      message: tokenFromEnv ? ENV_TOKEN_REJECTED : 'Credentials rejected by API',
+    };
+  }
+  const msg = err instanceof Error ? err.message : String(err);
+  return { name: 'API connection', status: 'fail', message: `Unreachable: ${msg}` };
 }
 
 export function registerDoctorCommand(program: Command, currentVersion: string): void {
@@ -75,7 +89,7 @@ export function registerDoctorCommand(program: Command, currentVersion: string):
             status: soon ? 'warn' : 'pass',
             message: `Browser sign-in${who}${found.from === 'env' ? ' (HELIO_ACCESS_TOKEN)' : ''}${until ? `, until ${until}` : ''}`,
           });
-          creds = { baseUrl, accessToken: found.accessToken };
+          creds = { baseUrl, accessToken: found.accessToken, fromEnv: found.from === 'env' };
         }
       } else if (found.kind === 'keys') {
         checks.push({ name: 'API ID', status: 'pass', message: found.apiId });
@@ -99,12 +113,7 @@ export function registerDoctorCommand(program: Command, currentVersion: string):
           await client.get('status');
           checks.push({ name: 'API connection', status: 'pass', message: 'Authenticated successfully' });
         } catch (err) {
-          const msg = err instanceof Error ? err.message : String(err);
-          if (msg.includes('Invalid API Credentials') || msg.includes('401') || msg.includes('sign-in has expired')) {
-            checks.push({ name: 'API connection', status: 'fail', message: 'Credentials rejected by API' });
-          } else {
-            checks.push({ name: 'API connection', status: 'fail', message: `Unreachable: ${msg}` });
-          }
+          checks.push(buildConnectionFailure(err, 'fromEnv' in creds && Boolean(creds.fromEnv)));
         }
       } else {
         checks.push({ name: 'API connection', status: 'fail', message: 'Skipped (missing credentials)' });

@@ -491,7 +491,7 @@ export const GUIDE_JSON = {
       show: { description: 'Show all config' },
     },
     doctor: {
-      description: 'Diagnose configuration and connectivity issues: config file, credentials, API reachability, Node version, and whether the CLI is up to date',
+      description: 'Diagnose configuration and connectivity issues: config file, sign-in (a browser sign-in warns 3 days before it expires and fails once it has) or API keys, API reachability, Node version, and whether the CLI is up to date',
     },
     update: {
       description: 'Update helio-cli to the latest published version',

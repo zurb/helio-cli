@@ -20,7 +20,7 @@ export interface HelioConfig {
 
 /** How a command authenticates: a browser sign-in token, or an account's API ID and token. */
 export type Credentials =
-  | { baseUrl: string; accessToken: string }
+  | { baseUrl: string; accessToken: string; fromEnv?: boolean }
   | { baseUrl: string; apiId: string; apiToken: string };
 
 export interface GlobalOptions {

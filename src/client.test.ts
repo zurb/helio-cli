@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { HelioClient, SIGN_IN_EXPIRED } from './client.js';
+import { ENV_TOKEN_REJECTED, HelioClient, SIGN_IN_EXPIRED } from './client.js';
 import { HelioApiError } from './types.js';
 
 // ─── Fetch mock plumbing ─────────────────────────────────────────────────────
@@ -187,6 +187,17 @@ describe('HelioClient — browser sign-in token', () => {
   it('turns a 401 into "sign in again"', async () => {
     nextResponse = () => new Response('Invalid API Credentials', { status: 401, headers: { 'content-type': 'text/plain' } });
     await expect(tokenClient().get('tests')).rejects.toThrow(SIGN_IN_EXPIRED);
+  });
+
+  // zurb login hands its token over in HELIO_ACCESS_TOKEN, which beats anything auth login saves,
+  // so "run helio-cli auth login" would send people round in a circle.
+  it('points a rejected HELIO_ACCESS_TOKEN at zurb login, not auth login', async () => {
+    nextResponse = () => new Response('Invalid API Credentials', { status: 401, headers: { 'content-type': 'text/plain' } });
+    const envClient = new HelioClient({ baseUrl: 'https://my.helio.app', accessToken: 'tok-abc', fromEnv: true });
+    const err = await envClient.get('tests').catch((e: Error) => e);
+    expect((err as Error).message).toContain(ENV_TOKEN_REJECTED);
+    expect((err as Error).message).toContain('zurb login');
+    expect((err as Error).message).not.toContain('helio-cli auth login');
   });
 
   it('keeps the API-key wording for API keys', async () => {

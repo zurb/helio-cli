@@ -116,7 +116,9 @@ export function resolveCredentials(opts: {
           'Run `helio-cli auth login` to sign in again.',
       );
     }
-    return { baseUrl, accessToken: found.accessToken };
+    return found.from === 'env'
+      ? { baseUrl, accessToken: found.accessToken, fromEnv: true }
+      : { baseUrl, accessToken: found.accessToken };
   }
   if (found.kind === 'keys') return { baseUrl, apiId: found.apiId, apiToken: found.apiToken };
   throw new Error(NOT_SIGNED_IN);

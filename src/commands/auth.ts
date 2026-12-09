@@ -2,11 +2,11 @@ import { createInterface } from 'node:readline/promises';
 import { stdin, stdout } from 'node:process';
 import { Command } from 'commander';
 import { readConfig, writeConfig, findCredentials, isExpired, resolveBaseUrl as baseUrlFrom } from '../config.js';
-import { HelioClient } from '../client.js';
+import { HelioClient, signInRejected } from '../client.js';
 import { browserLogin, revokeToken, signedInUser } from '../login.js';
 import { HelioApiError } from '../types.js';
 import { isJsonMode, printJson, withErrorHandling } from '../output.js';
-import type { GlobalOptions, HelioConfig } from '../types.js';
+import type { Credentials, GlobalOptions, HelioConfig } from '../types.js';
 
 function resolveBaseUrl(program: Command): string {
   return baseUrlFrom(program.opts<GlobalOptions>());
@@ -144,11 +144,11 @@ export function registerAuthCommand(program: Command): void {
           return;
         }
 
-        const client = new HelioClient(
+        const creds: Credentials =
           found.kind === 'token'
-            ? { baseUrl, accessToken: found.accessToken }
-            : { baseUrl, apiId: found.apiId, apiToken: found.apiToken },
-        );
+            ? { baseUrl, accessToken: found.accessToken, fromEnv: found.from === 'env' }
+            : { baseUrl, apiId: found.apiId, apiToken: found.apiToken };
+        const client = new HelioClient(creds);
         try {
           await client.get('status');
           if (isJsonMode()) {
@@ -168,7 +168,9 @@ export function registerAuthCommand(program: Command): void {
             printJson({ authenticated: false, ...who, reason });
           } else if (isAuthError) {
             console.log(`${label}, but Helio rejected it.`);
-            console.log('Run `helio-cli auth login` to sign in again.');
+            console.log(
+              found.kind === 'token' ? signInRejected(creds) : 'Run `helio-cli auth login` to sign in again.',
+            );
           } else {
             console.log(`${label}, but the API is unreachable.`);
             console.log(`Error: ${(err as Error).message}`);

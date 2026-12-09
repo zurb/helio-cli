@@ -102,6 +102,24 @@ describe('auth login', () => {
   });
 });
 
+describe('auth status', () => {
+  it('points a rejected HELIO_ACCESS_TOKEN at zurb login', async () => {
+    process.env.HELIO_ACCESS_TOKEN = 'zurb-tok';
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('Invalid API Credentials', { status: 401 })));
+    await run('auth', 'status');
+    const printed = vi.mocked(console.log).mock.calls.flat().join('\n');
+    expect(printed).toContain('zurb login');
+    expect(printed).not.toContain('helio-cli auth login');
+  });
+
+  it('still points a rejected saved sign-in at auth login', async () => {
+    writeConfig({ 'access-token': 'tok', 'token-expires-at': future });
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('Invalid API Credentials', { status: 401 })));
+    await run('auth', 'status');
+    expect(vi.mocked(console.log).mock.calls.flat().join('\n')).toContain('helio-cli auth login');
+  });
+});
+
 describe('auth logout', () => {
   it('revokes the browser sign-in and clears every credential', async () => {
     writeConfig({ 'access-token': 'tok', 'token-expires-at': future, 'signed-in-as': 'robin@example.com', 'base-url': 'http://keep' });

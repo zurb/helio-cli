@@ -54,6 +54,7 @@ describe('findCredentials / resolveCredentials', () => {
     process.env.HELIO_API_TOKEN = 'env-key';
     writeConfig({ 'access-token': 'tok', 'token-expires-at': future });
     expect(findCredentials()).toMatchObject({ kind: 'token', from: 'env', accessToken: 'env-tok' });
+    expect(resolveCredentials({})).toEqual({ baseUrl: 'https://my.helio.app', accessToken: 'env-tok', fromEnv: true });
   });
 
   it('prefers env API keys over a saved sign-in, as CI expects', () => {

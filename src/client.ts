@@ -4,6 +4,19 @@ import type { Credentials } from './types.js';
 /** What a 401 means when the CLI signed in through the browser: the token ran out or was revoked. */
 export const SIGN_IN_EXPIRED = 'Your Helio sign-in has expired or was revoked. Run `helio-cli auth login` to sign in again.';
 
+/**
+ * The same for a token passed in HELIO_ACCESS_TOKEN, which `zurb helio` sets from `zurb login`. That
+ * variable beats anything `auth login` saves, so pointing at `auth login` would not fix it.
+ */
+export const ENV_TOKEN_REJECTED =
+  'Helio turned away the sign-in token in HELIO_ACCESS_TOKEN: it expired or was revoked. ' +
+  'If `zurb helio` passed it, run `zurb login`. Otherwise set a new token or unset HELIO_ACCESS_TOKEN.';
+
+/** What to tell someone whose sign-in token Helio rejected. */
+export function signInRejected(credentials: Credentials): string {
+  return 'fromEnv' in credentials && credentials.fromEnv ? ENV_TOKEN_REJECTED : SIGN_IN_EXPIRED;
+}
+
 export class HelioClient {
   private baseUrl: string;
   private credentials: Credentials;
@@ -63,7 +76,7 @@ export class HelioClient {
 
   private async parseResponse(res: Response): Promise<unknown> {
     if (res.status === 401 && 'accessToken' in this.credentials) {
-      throw new HelioApiError(401, { error: SIGN_IN_EXPIRED });
+      throw new HelioApiError(401, { error: signInRejected(this.credentials) });
     }
     if (res.status === 204 || res.headers.get('content-length') === '0') {
       if (!res.ok) throw new HelioApiError(res.status, '');
