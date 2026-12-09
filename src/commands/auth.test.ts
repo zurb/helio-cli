@@ -128,3 +128,107 @@ describe('auth logout', () => {
     expect(readConfig()).toEqual({ 'base-url': 'http://keep' });
   });
 });
+
+// ─── The account a browser sign-in works in (ZURB-4813) ──────────────────────
+
+const ZAZZLE = { id: '01JDQY5F7A9EKMQ821Q72DBD02', name: 'Zazzle' };
+const ZURB = { id: '01H00000000000000000000ZRB', name: 'ZURB' };
+
+/** A Helio that lists ZURB and Zazzle, with Zazzle picked in the web app. */
+function stubAccountsHelio(opts: { refuse?: string } = {}) {
+  const seen: Array<{ path: string; headers: Record<string, string> }> = [];
+  vi.stubGlobal('fetch', vi.fn(async (input: string | URL, init?: RequestInit) => {
+    const url = new URL(String(input));
+    const headers = (init?.headers ?? {}) as Record<string, string>;
+    seen.push({ path: url.pathname, headers });
+    const asked = headers['X-Helio-Account'];
+    if (asked && asked === opts.refuse) {
+      return new Response(JSON.stringify({ code: 403, message: `This sign-in can't work in account ${asked}`, type: 'Forbidden' }), {
+        status: 403, headers: { 'content-type': 'application/json' },
+      });
+    }
+    const acting = asked === ZURB.id ? ZURB : ZAZZLE;
+    const body = url.pathname.endsWith('/accounts')
+      ? { current: { ...acting, access: 'account' }, accounts: [ZURB, ZAZZLE].map(a => ({ ...a, current: a.id === acting.id })) }
+      : { status: 'Okay!' };
+    return new Response(JSON.stringify(body), {
+      status: 200,
+      headers: { 'content-type': 'application/json', 'X-Helio-Account-Id': acting.id, 'X-Helio-Account-Name': acting.name },
+    });
+  }));
+  return seen;
+}
+
+const printed = () => vi.mocked(console.log).mock.calls.flat().join('\n');
+
+// console.log is spied once and keeps earlier tests' calls; start each test clean.
+beforeEach(() => vi.mocked(console.log).mockClear());
+
+describe('auth login: choosing the account', () => {
+  it("saves the web app's account when nobody is at a terminal, and says where you're working", async () => {
+    stubAccountsHelio();
+    await run('auth', 'login');
+    expect(readConfig()).toMatchObject({ 'access-token': 'tok-new', 'account-id': ZAZZLE.id, 'account-name': 'Zazzle' });
+    expect(printed()).toContain('Working in Zazzle. Change it with `helio-cli accounts use <name or id>`.');
+  });
+
+  it('keeps an account chosen earlier when Helio still allows it', async () => {
+    writeConfig({ 'access-token': 'tok-old', 'account-id': ZURB.id, 'account-name': 'ZURB' });
+    stubAccountsHelio();
+    await run('auth', 'login');
+    expect(readConfig()['account-id']).toBe(ZURB.id);
+  });
+
+  it("falls back to the web app's account when the earlier one is refused", async () => {
+    writeConfig({ 'access-token': 'tok-old', 'account-id': ZURB.id, 'account-name': 'ZURB' });
+    stubAccountsHelio({ refuse: ZURB.id });
+    await run('auth', 'login');
+    expect(readConfig()['account-id']).toBe(ZAZZLE.id);
+  });
+
+  it('signs in anyway when Helio cannot list accounts', async () => {
+    // The default stub answers every path with {status: "Okay!"}: no `current`, like an older Helio.
+    await run('auth', 'login');
+    expect(readConfig()['access-token']).toBe('tok-new');
+    expect(readConfig()['account-id']).toBeUndefined();
+  });
+
+  it('drops the saved account when API keys replace the browser sign-in', async () => {
+    writeConfig({ 'access-token': 'tok', 'account-id': ZURB.id, 'account-name': 'ZURB' });
+    await run('auth', 'login', '--api-id', 'id-1', '--api-token', 'key-1');
+    expect(readConfig()).toEqual({ 'api-id': 'id-1', 'api-token': 'key-1' });
+  });
+});
+
+describe('auth status: the account', () => {
+  it('names a chosen account and how it was chosen', async () => {
+    writeConfig({ 'access-token': 'tok', 'token-expires-at': future, 'account-id': ZURB.id, 'account-name': 'ZURB' });
+    const seen = stubAccountsHelio();
+    await run('auth', 'status');
+    expect(printed()).toContain('Account: ZURB (chosen with `helio-cli accounts use`)');
+    expect(seen.every(r => r.headers['X-Helio-Account'] === ZURB.id)).toBe(true);
+  });
+
+  it('says when it follows the web app', async () => {
+    writeConfig({ 'access-token': 'tok', 'token-expires-at': future });
+    stubAccountsHelio();
+    await run('auth', 'status');
+    expect(printed()).toContain('Account: Zazzle (following the account picked in the Helio web app)');
+  });
+
+  it('reports a refused account as an account problem, not a rejected sign-in', async () => {
+    writeConfig({ 'access-token': 'tok', 'token-expires-at': future, 'account-id': ZURB.id, 'account-name': 'ZURB' });
+    stubAccountsHelio({ refuse: ZURB.id });
+    await run('auth', 'status');
+    expect(printed()).toContain(`Account: can't be used: This sign-in can't work in account ${ZURB.id}`);
+    expect(printed()).not.toContain('rejected');
+  });
+});
+
+describe('auth logout: the account', () => {
+  it('forgets the saved account with the sign-in', async () => {
+    writeConfig({ 'access-token': 'tok', 'account-id': ZURB.id, 'account-name': 'ZURB' });
+    await run('auth', 'logout');
+    expect(readConfig()).toEqual({});
+  });
+});

@@ -147,7 +147,7 @@ export function registerProjectsCommand(program: Command): void {
     .description('Create a project (its id is the --project-id for tests create)')
     .requiredOption('--name <name>', 'Project name (must be unique in the account)')
     .option('--tags <tags...>', `Project tags (max ${MAX_TAG_LENGTH} characters each)`)
-    .option('--account-id <id>', 'Create the project in this account instead of the token home account (for tokens with access to more than one account)')
+    .option('--account-id <id>', 'Create the project in this account instead of the one this command works in (an account your sign-in can use, or any account with the ZURB API key)')
     .action(
       withErrorHandling(async (cmdOpts) => {
         const body = buildProjectCreateBody(cmdOpts);

@@ -1,10 +1,13 @@
 import { createInterface } from 'node:readline/promises';
 import { stdin, stdout } from 'node:process';
 import { Command } from 'commander';
-import { readConfig, writeConfig, findCredentials, isExpired, resolveBaseUrl as baseUrlFrom } from '../config.js';
+import { ACCOUNT_KEYS, readConfig, writeConfig, findAccountChoice, findCredentials, isExpired, resolveBaseUrl as baseUrlFrom } from '../config.js';
 import { HelioClient, signInRejected } from '../client.js';
 import { browserLogin, revokeToken, signedInUser } from '../login.js';
 import { HelioApiError } from '../types.js';
+import { accountLabel, isAccountRefusal } from '../accounts.js';
+import type { AccountRow, AccountsResponse } from '../accounts.js';
+import { accountsUnsupported, describeReport, reportAccount, reportJson, saveAccount } from './accounts.js';
 import { isJsonMode, printJson, withErrorHandling } from '../output.js';
 import type { Credentials, GlobalOptions, HelioConfig } from '../types.js';
 
@@ -17,7 +20,8 @@ const say = (s: string) => (isJsonMode() ? process.stderr.write(s + '\n') : cons
 
 const formatDate = (iso?: string) => (iso ? new Date(iso).toLocaleDateString(undefined, { dateStyle: 'medium' }) : 'unknown');
 
-const SIGN_IN_KEYS: (keyof HelioConfig)[] = ['access-token', 'token-expires-at', 'signed-in-as'];
+// The saved account (ZURB-4813) belongs to the browser sign-in, so it goes when the sign-in does.
+const SIGN_IN_KEYS: (keyof HelioConfig)[] = ['access-token', 'token-expires-at', 'signed-in-as', ...ACCOUNT_KEYS];
 const API_KEY_KEYS: (keyof HelioConfig)[] = ['api-id', 'api-token'];
 
 /** Saves one kind of credentials and drops the other, so the config never holds both. */
@@ -144,23 +148,36 @@ export function registerAuthCommand(program: Command): void {
           return;
         }
 
+        const account = found.kind === 'token' ? findAccountChoice(opts) : undefined;
         const creds: Credentials =
           found.kind === 'token'
-            ? { baseUrl, accessToken: found.accessToken, fromEnv: found.from === 'env' }
+            ? { baseUrl, accessToken: found.accessToken, fromEnv: found.from === 'env', ...(account ? { account } : {}) }
             : { baseUrl, apiId: found.apiId, apiToken: found.apiToken };
         const client = new HelioClient(creds);
         try {
           await client.get('status');
+          const report = await reportAccount(client, creds);
           if (isJsonMode()) {
-            printJson({ authenticated: true, ...who, base_url: baseUrl });
+            printJson({ authenticated: true, ...who, base_url: baseUrl, ...reportJson(report) });
           } else {
             console.log(label);
             if (found.kind === 'token' && found.expiresAt) {
               console.log(`Sign-in lasts until: ${formatDate(found.expiresAt)}`);
             }
+            console.log(`Account: ${describeReport(report)}`);
             console.log(`API endpoint: ${baseUrl}`);
           }
         } catch (err) {
+          if (err instanceof HelioApiError && isAccountRefusal(err.status, err.body)) {
+            if (isJsonMode()) {
+              printJson({ authenticated: true, ...who, base_url: baseUrl, account: null, account_error: err.message });
+            } else {
+              console.log(label);
+              console.log(`Account: can't be used: ${err.message}`);
+              console.log('Pick another with `helio-cli accounts use <name or id>`, or `helio-cli accounts clear`.');
+            }
+            return;
+          }
           const isAuthError =
             err instanceof HelioApiError && (err.status === 401 || err.status === 403);
           const reason = isAuthError ? 'credentials rejected by API' : `API unreachable: ${(err as Error).message}`;
@@ -214,12 +231,76 @@ async function loginWithBrowser(baseUrl: string): Promise<void> {
   // Signing in again replaces the old token; don't leave it working.
   if (previous && previous !== result.accessToken) await revokeToken(baseUrl, previous);
 
-  if (isJsonMode()) {
-    printJson({ status: 'authenticated', method: 'browser', email: user.email ?? null, expires_at: result.expiresAt ?? null });
-  } else {
+  if (!isJsonMode()) {
     console.log(`Signed in to Helio${user.email ? ` as ${user.email}` : ''}.`);
     if (result.expiresAt) console.log(`Your sign-in lasts until ${formatDate(result.expiresAt)}.`);
   }
+  const account = await chooseAccountAfterLogin(baseUrl, result.accessToken);
+
+  if (isJsonMode()) {
+    printJson({
+      status: 'authenticated',
+      method: 'browser',
+      email: user.email ?? null,
+      expires_at: result.expiresAt ?? null,
+      account,
+    });
+  } else if (account) {
+    console.log(`Working in ${account.name}. Change it with \`helio-cli accounts use <name or id>\`.`);
+  }
+}
+
+/** Accounts from GET /accounts, asking to work in the saved account first if there is one. */
+async function accountsForLogin(baseUrl: string, accessToken: string): Promise<AccountsResponse | null> {
+  const saved = readConfig()['account-id'];
+  const attempt = (withSaved: boolean) =>
+    new HelioClient({
+      baseUrl,
+      accessToken,
+      ...(withSaved && saved ? { account: { ref: saved, source: 'config' as const } } : {}),
+    }).get('accounts') as Promise<AccountsResponse>;
+  try {
+    return await attempt(true);
+  } catch (err) {
+    if (accountsUnsupported(err)) return null;
+    // The saved account can't be used any more: start from the web app's account.
+    if (saved && err instanceof HelioApiError && (err.status === 403 || err.status === 404)) {
+      try {
+        return await attempt(false);
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  }
+}
+
+/**
+ * After a browser sign-in, picks the account later commands work in (ZURB-4813): asks when there's
+ * more than one and a person is at the terminal, otherwise keeps the saved account or the web
+ * app's. Skips quietly when Helio can't list accounts, so signing in never fails over this.
+ */
+async function chooseAccountAfterLogin(baseUrl: string, accessToken: string): Promise<{ id: string; name: string } | null> {
+  const body = await accountsForLogin(baseUrl, accessToken);
+  const current = body?.current;
+  if (!current) return null;
+  const accounts: AccountRow[] = body.accounts ?? [];
+
+  let chosen: { id: string; name: string } = current;
+  if (accounts.length > 1 && stdin.isTTY && stdout.isTTY && !isJsonMode()) {
+    console.log('\nYou can work in these accounts:');
+    accounts.forEach((a, i) => console.log(`  ${String(i + 1).padStart(2)}. ${a.name}${a.id === current.id ? '  (current)' : ''}`));
+    const rl = createInterface({ input: stdin, output: stdout });
+    try {
+      const answer = (await rl.question(`Work in which account? Enter keeps ${accountLabel(current)}: `)).trim();
+      const n = Number.parseInt(answer, 10);
+      if (answer && Number.isInteger(n) && n >= 1 && n <= accounts.length) chosen = accounts[n - 1];
+    } finally {
+      rl.close();
+    }
+  }
+  saveAccount(chosen);
+  return { id: chosen.id, name: chosen.name };
 }
 
 async function loginWithApiKeys(baseUrl: string, cmdOpts: { apiId?: string; apiToken?: string }): Promise<void> {

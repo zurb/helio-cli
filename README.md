@@ -30,13 +30,37 @@ helio-cli update
 helio-cli auth login
 ```
 
-Your browser opens Helio. Sign in as usual and click **Authorize**, and the CLI is signed in as you. The sign-in lasts 30 days; run `helio-cli auth login` again when it runs out. Commands act as you, in the Helio account you last had open in Helio, the same way the web app does.
+Your browser opens Helio. Sign in as usual and click **Authorize**, and the CLI is signed in as you. The sign-in lasts 30 days; run `helio-cli auth login` again when it runs out. Commands act as you, with the same access you have in the web app.
 
 ```bash
-helio-cli auth status    # who you're signed in as, and until when
+helio-cli auth status    # who you're signed in as, until when, and which account commands work in
 helio-cli auth logout    # revoke the sign-in and forget it
 helio-cli doctor         # check everything works
 ```
+
+### Choosing the account
+
+If you can use more than one Helio account, `auth login` asks which one to work in (Enter keeps the one picked in the Helio web app). The CLI remembers that choice, so switching accounts in a browser tab doesn't move your next command.
+
+```bash
+helio-cli accounts list                  # the accounts you can work in (* = where commands work now)
+helio-cli accounts list --search zaz     # Helio admins search every account
+helio-cli accounts use "Zazzle"          # work there from now on (name or id)
+helio-cli accounts current               # where the next command will work, and why
+helio-cli --account ZURB tests list      # one command somewhere else
+helio-cli accounts clear                 # go back to the account picked in the Helio web app
+```
+
+Helio checks every account you name: one you can't use answers 403, and one that doesn't exist answers 404. Writes print the account they landed in on stderr (`Account: Zazzle`, or `Account: ZURB (all accounts)` for a Helio admin working as ZURB).
+
+Account precedence for a browser sign-in (first wins):
+
+1. `--account <name or id>`
+2. `HELIO_ACCOUNT` (also applies to a token in `HELIO_ACCESS_TOKEN`, such as the one `zurb helio` passes)
+3. The account saved by `accounts use` or chosen at `auth login`
+4. The account picked in the Helio web app
+
+API keys always work in their own account; `--account` with API keys is an error. Choosing an account needs a Helio deployed with ZURB-4813; an older Helio ignores it, and the CLI warns.
 
 How it works: `auth login` starts a one-time server on `127.0.0.1`, opens Helio's authorize page for the Helio CLI app, and trades the code Helio sends back, with a PKCE verifier only it knows, for a token. Nothing to copy or paste. If the browser doesn't open, the URL is printed; open it on the same computer.
 
@@ -94,7 +118,7 @@ helio-cli projects tests <project-uuid>
 
 # Create a project (its id is the --project-id for tests create)
 helio-cli projects create --name "Checkout redesign" --tags ux q4
-helio-cli projects create --name "Onboarding study" --account-id <account-id>  # tokens with access to more than one account
+helio-cli projects create --name "Onboarding study" --account-id <account-id>  # another account you can use
 
 # Rename a project or replace its tags (--tags replaces the whole list)
 helio-cli projects update <project-uuid> --name "Checkout v2"

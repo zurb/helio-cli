@@ -11,7 +11,13 @@ const GUIDE = `
   Sign in through your browser (opens Helio; click Authorize):
     $ helio-cli auth login
 
-  The sign-in acts as you, in the Helio account you last had open, and lasts 30 days.
+  The sign-in acts as you and lasts 30 days. If you can use more than one Helio account,
+  auth login asks which one to work in. Change it any time:
+    $ helio-cli accounts list              # the accounts you can work in (* = current)
+    $ helio-cli accounts use "Zazzle"      # work there from now on (name or id)
+    $ helio-cli --account ZURB tests list  # one command somewhere else
+    $ helio-cli accounts clear             # follow the account picked in the Helio web app
+  Writes print the account they landed in (Account: Zazzle) on stderr.
 
   For scripts and CI, use an account's API keys instead. Get them from
   \x1b[4mhttps://my.helio.app/account/organization\x1b[0m (scroll to API section), then:
@@ -448,8 +454,9 @@ const GUIDE = `
     $ helio-cli update
     $ helio-cli update --check           # check only, don't install
 
-  Check authentication:
+  Check authentication, and which account commands work in:
     $ helio-cli auth status
+    $ helio-cli accounts current
 
   Override the base URL (for staging or local dev):
     $ helio-cli --base-url http://localhost:3000 status
@@ -460,12 +467,20 @@ const GUIDE = `
     2. HELIO_ACCESS_TOKEN (a browser sign-in token)
     3. Environment variables (HELIO_API_ID, HELIO_API_TOKEN)
     4. Config file (~/.helio-cli/config.json): the browser sign-in or API keys auth login saved
+
+  Account precedence for a browser sign-in (first wins):
+    1. --account <name or id>
+    2. HELIO_ACCOUNT
+    3. The account saved by accounts use (or chosen at auth login)
+    4. The account picked in the Helio web app
+  API keys always work in their own account.
 `;
 
 export const GUIDE_JSON = {
   overview: 'Helio CLI wraps the Helio Public API. All commands accept --output json for machine-readable output.',
   recommended_workflow: [
-    '1. helio-cli auth login                              # authenticate',
+    '1. helio-cli auth login                              # authenticate (asks which account if you have several)',
+    '   helio-cli accounts current                         # confirm the account commands will work in',
     '2. helio-cli projects list --output json              # find your project (or: projects create --name ...)',
     '3. helio-cli tests ux-metric-types --output json      # pick metrics FIRST — they build validated, scored sections',
     '4. helio-cli tests create --dry-run ...               # validate before creating',
@@ -482,8 +497,22 @@ export const GUIDE_JSON = {
         description: 'Sign in through the browser (opens Helio, the person clicks Authorize; lasts 30 days). --api-keys, or --api-id/--api-token, saves an account\'s API keys instead',
         args: '[--api-keys | --api-id <id> --api-token <token>]',
       },
-      status: { description: 'Check who the CLI is signed in as (browser sign-in or API keys) and that Helio accepts it' },
-      logout: { description: 'Revoke the browser sign-in and remove stored credentials' },
+      status: { description: 'Check who the CLI is signed in as (browser sign-in or API keys), that Helio accepts it, and which account commands work in' },
+      logout: { description: 'Revoke the browser sign-in and remove stored credentials, including the saved account' },
+    },
+    accounts: {
+      list: {
+        description: 'List the accounts this sign-in can work in; current: true marks where commands work now',
+        options: { '--search <text>': 'Name contains this text (Helio admins search every account)' },
+        json: '{ current: { id, name, access: "account" | "all" }, accounts: [{ id, name, role, current }] }',
+      },
+      use: {
+        description: 'Work in this account from now on, whatever the Helio web app has picked (browser sign-in only)',
+        args: '<name or id>',
+        notes: 'Names match case-insensitively: an exact name wins, else a single partial match, else an error lists the matches. Helio checks the account before it is saved.',
+      },
+      current: { description: 'Show the account the next command will work in and why: --account, HELIO_ACCOUNT, saved, or following the Helio web app' },
+      clear: { description: 'Forget the saved account; commands go back to the account picked in the Helio web app' },
     },
     config: {
       set: { description: 'Set config value', args: '<key> <value>', keys: ['api-id', 'api-token', 'base-url'] },
@@ -491,7 +520,7 @@ export const GUIDE_JSON = {
       show: { description: 'Show all config' },
     },
     doctor: {
-      description: 'Diagnose configuration and connectivity issues: config file, sign-in (a browser sign-in warns 3 days before it expires and fails once it has) or API keys, API reachability, Node version, and whether the CLI is up to date',
+      description: 'Diagnose configuration and connectivity issues: config file, sign-in (a browser sign-in warns 3 days before it expires and fails once it has) or API keys, API reachability, the account commands work in (fails if Helio refuses a chosen account), Node version, and whether the CLI is up to date',
     },
     update: {
       description: 'Update helio-cli to the latest published version',
@@ -728,7 +757,7 @@ export const GUIDE_JSON = {
         description: 'Create a project; the returned id is the --project-id for tests create',
         required: ['--name'],
         optional: ['--tags <tags...>', '--account-id'],
-        notes: 'Name must be unique in the account (422 otherwise). Tags max 33 characters each. --account-id creates the project in another account the token has access to; without it the project goes in the token home account.',
+        notes: 'Name must be unique in the account (422 otherwise). Tags max 33 characters each. --account-id creates the project in another account: one your browser sign-in can use, or any account with the ZURB API key. Helio answers 403 for an account you cannot use and 404 for one that does not exist. Without it the project goes in the account the command works in.',
       },
       update: {
         description: 'Rename a project or replace its tags',
@@ -886,7 +915,8 @@ export const GUIDE_JSON = {
   },
   aliases: { t: 'tests', p: 'projects', cl: 'custom-lists', pt: 'participants', a: 'audiences', ic: 'intercepts', r: 'responses' },
   credential_precedence: ['1. CLI flags (--api-id, --api-token)', '2. HELIO_ACCESS_TOKEN (browser sign-in token)', '3. Environment variables (HELIO_API_ID, HELIO_API_TOKEN)', '4. Config file (~/.helio-cli/config.json): browser sign-in or API keys from auth login'],
-  sign_in_note: 'A browser sign-in acts as the person who signed in, in the Helio account they last had open in Helio. API keys act as the account they belong to.',
+  account_precedence: ['1. --account <name or id>', '2. HELIO_ACCOUNT', '3. The account saved by accounts use (or chosen at auth login)', '4. The account picked in the Helio web app'],
+  sign_in_note: 'A browser sign-in acts as the person who signed in, in the account chosen with accounts use, --account or HELIO_ACCOUNT, or else the account picked in the Helio web app. Writes print "Account: <name>" on stderr. API keys act as the account they belong to.',
 };
 
 export function registerGuideCommand(program: Command): void {

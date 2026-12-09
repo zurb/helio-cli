@@ -11,7 +11,8 @@ vi.mock('node:os', async (importOriginal) => {
 });
 home.dir = mkdtempSync(join(tmpdir(), 'helio-cli-config-'));
 
-const { findCredentials, isExpired, resolveCredentials, writeConfig, NOT_SIGNED_IN } = await import('./config.js');
+const { findAccountChoice, findCredentials, isExpired, resolveCredentials, writeConfig, NOT_SIGNED_IN, ACCOUNT_NEEDS_SIGN_IN } =
+  await import('./config.js');
 
 const ENV = ['HELIO_ACCESS_TOKEN', 'HELIO_API_ID', 'HELIO_API_TOKEN', 'HELIO_BASE_URL'] as const;
 const future = new Date(Date.now() + 86_400_000).toISOString();
@@ -84,5 +85,46 @@ describe('isExpired', () => {
     expect(isExpired('soon')).toBe(false);
     expect(isExpired(past)).toBe(true);
     expect(isExpired(future)).toBe(false);
+  });
+});
+
+describe('findAccountChoice / the account a browser sign-in works in (ZURB-4813)', () => {
+  beforeEach(() => {
+    delete process.env.HELIO_ACCOUNT;
+  });
+
+  it('follows the web app when nothing is chosen', () => {
+    writeConfig({ 'access-token': 'tok' });
+    expect(findAccountChoice({})).toBeUndefined();
+    expect(resolveCredentials({})).toEqual({ baseUrl: 'https://my.helio.app', accessToken: 'tok' });
+  });
+
+  it('uses the saved account, with its name', () => {
+    writeConfig({ 'access-token': 'tok', 'account-id': '01ZAZZLE', 'account-name': 'Zazzle' });
+    expect(resolveCredentials({})).toEqual({
+      baseUrl: 'https://my.helio.app',
+      accessToken: 'tok',
+      account: { ref: '01ZAZZLE', source: 'config', name: 'Zazzle' },
+    });
+  });
+
+  it('lets HELIO_ACCOUNT beat the saved account, and --account beat both', () => {
+    writeConfig({ 'access-token': 'tok', 'account-id': '01ZAZZLE', 'account-name': 'Zazzle' });
+    process.env.HELIO_ACCOUNT = 'Informatica';
+    expect(findAccountChoice({})).toEqual({ ref: 'Informatica', source: 'env' });
+    expect(findAccountChoice({ account: ' ZURB ' })).toEqual({ ref: 'ZURB', source: 'flag' });
+  });
+
+  it('applies to a token in HELIO_ACCESS_TOKEN too, which is what `zurb helio` passes', () => {
+    process.env.HELIO_ACCESS_TOKEN = 'env-tok';
+    writeConfig({ 'account-id': '01ZAZZLE', 'account-name': 'Zazzle' });
+    expect(resolveCredentials({})).toMatchObject({ accessToken: 'env-tok', fromEnv: true, account: { ref: '01ZAZZLE' } });
+  });
+
+  it('never attaches an account to API keys, and refuses an explicit --account with them', () => {
+    writeConfig({ 'api-id': 'id', 'api-token': 'key' });
+    process.env.HELIO_ACCOUNT = 'Zazzle';
+    expect(resolveCredentials({})).toEqual({ baseUrl: 'https://my.helio.app', apiId: 'id', apiToken: 'key' });
+    expect(() => resolveCredentials({ account: 'Zazzle' })).toThrow(ACCOUNT_NEEDS_SIGN_IN);
   });
 });

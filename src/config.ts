@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync, mkdirSync, chmodSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
-import type { Credentials, HelioConfig } from './types.js';
+import type { AccountChoice, Credentials, HelioConfig } from './types.js';
 
 export const CONFIG_DIR = join(homedir(), '.helio-cli');
 export const CONFIG_FILE = join(CONFIG_DIR, 'config.json');
@@ -101,10 +101,35 @@ export function findCredentials(opts: { apiId?: string; apiToken?: string } = {}
   return { kind: 'keys', from: flagKeys ? 'flags' : envKeys ? 'env' : 'config', apiId, apiToken };
 }
 
+/** The config keys that hold the account a browser sign-in works in (ZURB-4813). */
+export const ACCOUNT_KEYS: (keyof HelioConfig)[] = ['account-id', 'account-name'];
+
+/**
+ * Which account a browser sign-in should work in: --account, then HELIO_ACCOUNT, then the account
+ * `helio-cli accounts use` (or `auth login`) saved. Undefined means Helio's default: the account
+ * picked in the Helio web app.
+ */
+export function findAccountChoice(opts: { account?: string } = {}): AccountChoice | undefined {
+  const flag = opts.account?.trim();
+  if (flag) return { ref: flag, source: 'flag' };
+  const env = process.env.HELIO_ACCOUNT?.trim();
+  if (env) return { ref: env, source: 'env' };
+  const config = readConfig();
+  if (config['account-id']) {
+    return { ref: config['account-id'], source: 'config', name: config['account-name'] };
+  }
+  return undefined;
+}
+
+export const ACCOUNT_NEEDS_SIGN_IN =
+  '--account works with a browser sign-in (`helio-cli auth login`). API keys always work in ' +
+  'their own account; with the ZURB API key, use the command\'s --account-id where it has one.';
+
 export function resolveCredentials(opts: {
   apiId?: string;
   apiToken?: string;
   baseUrl?: string;
+  account?: string;
 }): Credentials {
   const baseUrl = resolveBaseUrl(opts);
   const found = findCredentials(opts);
@@ -116,10 +141,18 @@ export function resolveCredentials(opts: {
           'Run `helio-cli auth login` to sign in again.',
       );
     }
-    return found.from === 'env'
-      ? { baseUrl, accessToken: found.accessToken, fromEnv: true }
-      : { baseUrl, accessToken: found.accessToken };
+    const account = findAccountChoice(opts);
+    return {
+      baseUrl,
+      accessToken: found.accessToken,
+      ...(found.from === 'env' ? { fromEnv: true } : {}),
+      ...(account ? { account } : {}),
+    };
   }
-  if (found.kind === 'keys') return { baseUrl, apiId: found.apiId, apiToken: found.apiToken };
+  if (found.kind === 'keys') {
+    // An explicit --account that can't apply is an error, not something to ignore (ZURB-4813).
+    if (opts.account?.trim()) throw new Error(ACCOUNT_NEEDS_SIGN_IN);
+    return { baseUrl, apiId: found.apiId, apiToken: found.apiToken };
+  }
   throw new Error(NOT_SIGNED_IN);
 }
