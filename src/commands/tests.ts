@@ -6,6 +6,7 @@ import { HelioClient } from '../client.js';
 import { isJsonMode, printJson, printTable, printKeyValue, withErrorHandling, parseJsonOrFile } from '../output.js';
 import { HelioApiError } from '../types.js';
 import type { GlobalOptions, FollowupInput } from '../types.js';
+import { registerExportCsvCommand } from './tests-export.js';
 
 function makeClient(program: Command): HelioClient {
   const opts = program.opts<GlobalOptions>();
@@ -4780,6 +4781,8 @@ export function registerTestsCommand(program: Command): void {
         }
       }),
     );
+
+  registerExportCsvCommand(cmd, program);
 
   cmd
     .command('report <id>')

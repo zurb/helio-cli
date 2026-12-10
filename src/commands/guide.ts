@@ -379,6 +379,10 @@ const GUIDE = `
   Raw response data:
     $ helio-cli tests responses <test-uuid>
 
+  Every response as a CSV (same file as the web app's CSV export):
+    $ helio-cli tests export-csv <test-uuid> --out results.csv
+    $ helio-cli tests export-csv <test-uuid> --expanded   # one column per choice
+
   Read individual respondent journeys (answer + why + sentiment per section):
     $ helio-cli tests participants <test-uuid>
     $ helio-cli tests participants <test-uuid> --group-by cohort
@@ -715,6 +719,17 @@ export const GUIDE_JSON = {
         thanks_message_note: '--thanks-message sets the message participants see when they finish (thanks_message; the editor\'s Thank You message), and --clear-thanks-message (or --thanks-message "") goes back to Helio\'s default. Also on create. tests preview prints it as Thanks: (null in JSON means the default).',
       },
       responses: { description: 'Get all responses', args: '<id>' },
+      'export-csv': {
+        description: "Download every response as a CSV, the same file as the web app's CSV export",
+        args: '<id>',
+        options: {
+          '--out': 'File to save to, or - for stdout (default: ./helio-<id>.csv)',
+          '--expanded': 'One column per choice on multi-select questions',
+          '--no-wait': 'Start the export and print its id without waiting',
+          '--export-id': 'Download an export started earlier',
+          '--timeout': 'Seconds to wait for Helio to build it (default: 600)',
+        },
+      },
       report: {
         description: 'Get aggregated report data',
         args: '<id>',

@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.17.0
+
+Ships against zurb/helio ZURB-4837 (CSV exports in the Public API). Publish
+this after that Helio change deploys. Against an older Helio, `tests
+export-csv` says Helio can't export CSVs through the API yet.
+
+### Added
+- **`helio-cli tests export-csv <id>` downloads a test's responses as a CSV**,
+  the same file as the report's CSV export in the Helio web app (ZURB-4837).
+  Helio builds it in the background; the command waits for it (up to
+  `--timeout`, 600 seconds by default) and saves it to `./helio-<id>.csv`, or
+  wherever `--out` says (`--out -` for stdout).
+- `--expanded` gives multi-select questions one column per choice.
+- `--no-wait` starts the export and prints its id; `--export-id <id>` downloads
+  it later, or keeps waiting for one that timed out.
+- With `--output json` it prints `{ export, file, bytes }`.
+- When Helio leaves out the Full Name and Email columns (you're signed in as
+  someone other than the account owner, the test or project owner, or an
+  account admin), it says so on stderr. Viewers can export.
+
 ## 0.16.0
 
 Ships against zurb/helio ZURB-4813 (choosing the account a browser sign-in
