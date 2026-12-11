@@ -101,6 +101,7 @@ helio-cli tests preview <id>                      # verify structure
 helio-cli tests walkthrough <id>                  # see what a participant experiences, step by step
 helio-cli tests send <id>                         # launch
 helio-cli tests report <id> --output json         # get results
+helio-cli tests export-csv <id>                   # or download every response as a CSV
 ```
 
 `helio-cli guide` prints this and the rest of the walkthrough from the binary itself; `helio-cli guide --output json` is the machine-readable version for agents.
@@ -413,6 +414,28 @@ helio-cli tests responses <test-uuid>
 ```
 
 **`--include` values:** `questions_summary`, `questions_followups`, `questions_responses`, `audiences_summary`, `demographics`, `ux_metrics`, `prototype_journeys`, `filter_options`
+
+### CSV export
+
+`tests export-csv` downloads the same CSV as the report's CSV export in the Helio web app: one row per response, with demographics and every question's answer. Helio builds it in the background, so the command waits (up to `--timeout`, 600 seconds by default) and then saves it.
+
+```bash
+# Save to ./helio-<test-uuid>.csv
+helio-cli tests export-csv <test-uuid>
+
+# Choose the file, or "-" for stdout
+helio-cli tests export-csv <test-uuid> --out results.csv
+helio-cli tests export-csv <test-uuid> --out - | head
+
+# One column per choice on multi-select questions
+helio-cli tests export-csv <test-uuid> --expanded
+
+# Start it now, download it later
+helio-cli tests export-csv <test-uuid> --no-wait
+helio-cli tests export-csv <test-uuid> --export-id <export-id>
+```
+
+The Full Name and Email columns are only included for API keys and for the account owner, the test or project owner, and account admins, as in the web app; anyone else gets the file without them, and the command says so. Viewers can export too. With `--output json` it prints `{ export, file, bytes }`. Exporting needs Helio's CSV export API (ZURB-4837); against an older Helio the command says so.
 
 ### Participants & Custom Lists
 
