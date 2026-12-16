@@ -49,7 +49,7 @@ export async function reportAccount(client: HelioClient, creds: Credentials): Pr
   }
 }
 
-/** "Zazzle (chosen with `helio-cli accounts use`)", for status lines. */
+/** "Globex (chosen with `helio-cli accounts use`)", for status lines. */
 export function describeReport(report: AccountReport): string {
   if (report.state === 'ok') return `${accountLabel(report.account)} (${SOURCE_TEXT[report.source]})`;
   if (report.state === 'unsupported') {

@@ -53,14 +53,14 @@ describe('buildVersionCheck', () => {
 });
 
 describe('the account check (ZURB-4813)', () => {
-  const zazzle = { id: '01JDQY5F7A9EKMQ821Q72DBD02', name: 'Zazzle', access: 'account' as const };
+  const globex = { id: '01ABCDEFGHJKMNPQRSTVWXYZ02', name: 'Globex', access: 'account' as const };
 
   it('names the account and how it was chosen', () => {
-    expect(buildAccountCheck({ state: 'ok', account: zazzle, source: 'config' })).toEqual({
-      name: 'Account', status: 'pass', message: 'Zazzle (chosen with `helio-cli accounts use`)',
+    expect(buildAccountCheck({ state: 'ok', account: globex, source: 'config' })).toEqual({
+      name: 'Account', status: 'pass', message: 'Globex (chosen with `helio-cli accounts use`)',
     });
-    expect(buildAccountCheck({ state: 'ok', account: zazzle, source: 'web_app' }).message).toBe(
-      'Zazzle (following the account picked in the Helio web app)',
+    expect(buildAccountCheck({ state: 'ok', account: globex, source: 'web_app' }).message).toBe(
+      'Globex (following the account picked in the Helio web app)',
     );
   });
 

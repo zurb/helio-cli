@@ -57,7 +57,7 @@ say Helio doesn't support choosing an account yet.
   and you're at a terminal (Enter keeps the current one); otherwise it keeps
   the account chosen earlier if Helio still allows it, or the web app's.
 - Writes print the account they landed in on stderr, once per command:
-  `Account: Zazzle`, or `Account: ZURB (all accounts)` for a Helio admin
+  `Account: Globex`, or `Account: ZURB (all accounts)` for a Helio admin
   working as ZURB. Text mode with a browser sign-in only.
 
 ### Changed

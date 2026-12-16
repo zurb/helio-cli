@@ -89,7 +89,7 @@ export function actingAccountFromHeaders(headers: Headers): ActingAccount | unde
   return { id, name: name || id, access: headers.get('x-helio-account-access') === 'all' ? 'all' : 'account' };
 }
 
-/** "Zazzle", or "ZURB (all accounts)" for a Helio admin working as ZURB. */
+/** "Globex", or "ZURB (all accounts)" for a Helio admin working as ZURB. */
 export function accountLabel(account: ActingAccount): string {
   return account.access === 'all' ? `${account.name} (all accounts)` : account.name;
 }

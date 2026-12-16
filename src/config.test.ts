@@ -100,31 +100,31 @@ describe('findAccountChoice / the account a browser sign-in works in (ZURB-4813)
   });
 
   it('uses the saved account, with its name', () => {
-    writeConfig({ 'access-token': 'tok', 'account-id': '01ZAZZLE', 'account-name': 'Zazzle' });
+    writeConfig({ 'access-token': 'tok', 'account-id': '01GLOBEX', 'account-name': 'Globex' });
     expect(resolveCredentials({})).toEqual({
       baseUrl: 'https://my.helio.app',
       accessToken: 'tok',
-      account: { ref: '01ZAZZLE', source: 'config', name: 'Zazzle' },
+      account: { ref: '01GLOBEX', source: 'config', name: 'Globex' },
     });
   });
 
   it('lets HELIO_ACCOUNT beat the saved account, and --account beat both', () => {
-    writeConfig({ 'access-token': 'tok', 'account-id': '01ZAZZLE', 'account-name': 'Zazzle' });
-    process.env.HELIO_ACCOUNT = 'Informatica';
-    expect(findAccountChoice({})).toEqual({ ref: 'Informatica', source: 'env' });
+    writeConfig({ 'access-token': 'tok', 'account-id': '01GLOBEX', 'account-name': 'Globex' });
+    process.env.HELIO_ACCOUNT = 'Initech';
+    expect(findAccountChoice({})).toEqual({ ref: 'Initech', source: 'env' });
     expect(findAccountChoice({ account: ' ZURB ' })).toEqual({ ref: 'ZURB', source: 'flag' });
   });
 
   it('applies to a token in HELIO_ACCESS_TOKEN too, which is what `zurb helio` passes', () => {
     process.env.HELIO_ACCESS_TOKEN = 'env-tok';
-    writeConfig({ 'account-id': '01ZAZZLE', 'account-name': 'Zazzle' });
-    expect(resolveCredentials({})).toMatchObject({ accessToken: 'env-tok', fromEnv: true, account: { ref: '01ZAZZLE' } });
+    writeConfig({ 'account-id': '01GLOBEX', 'account-name': 'Globex' });
+    expect(resolveCredentials({})).toMatchObject({ accessToken: 'env-tok', fromEnv: true, account: { ref: '01GLOBEX' } });
   });
 
   it('never attaches an account to API keys, and refuses an explicit --account with them', () => {
     writeConfig({ 'api-id': 'id', 'api-token': 'key' });
-    process.env.HELIO_ACCOUNT = 'Zazzle';
+    process.env.HELIO_ACCOUNT = 'Globex';
     expect(resolveCredentials({})).toEqual({ baseUrl: 'https://my.helio.app', apiId: 'id', apiToken: 'key' });
-    expect(() => resolveCredentials({ account: 'Zazzle' })).toThrow(ACCOUNT_NEEDS_SIGN_IN);
+    expect(() => resolveCredentials({ account: 'Globex' })).toThrow(ACCOUNT_NEEDS_SIGN_IN);
   });
 });
