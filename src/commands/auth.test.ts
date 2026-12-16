@@ -131,10 +131,10 @@ describe('auth logout', () => {
 
 // ─── The account a browser sign-in works in (ZURB-4813) ──────────────────────
 
-const ZAZZLE = { id: '01JDQY5F7A9EKMQ821Q72DBD02', name: 'Zazzle' };
+const GLOBEX = { id: '01ABCDEFGHJKMNPQRSTVWXYZ02', name: 'Globex' };
 const ZURB = { id: '01H00000000000000000000ZRB', name: 'ZURB' };
 
-/** A Helio that lists ZURB and Zazzle, with Zazzle picked in the web app. */
+/** A Helio that lists ZURB and Globex, with Globex picked in the web app. */
 function stubAccountsHelio(opts: { refuse?: string } = {}) {
   const seen: Array<{ path: string; headers: Record<string, string> }> = [];
   vi.stubGlobal('fetch', vi.fn(async (input: string | URL, init?: RequestInit) => {
@@ -147,9 +147,9 @@ function stubAccountsHelio(opts: { refuse?: string } = {}) {
         status: 403, headers: { 'content-type': 'application/json' },
       });
     }
-    const acting = asked === ZURB.id ? ZURB : ZAZZLE;
+    const acting = asked === ZURB.id ? ZURB : GLOBEX;
     const body = url.pathname.endsWith('/accounts')
-      ? { current: { ...acting, access: 'account' }, accounts: [ZURB, ZAZZLE].map(a => ({ ...a, current: a.id === acting.id })) }
+      ? { current: { ...acting, access: 'account' }, accounts: [ZURB, GLOBEX].map(a => ({ ...a, current: a.id === acting.id })) }
       : { status: 'Okay!' };
     return new Response(JSON.stringify(body), {
       status: 200,
@@ -168,8 +168,8 @@ describe('auth login: choosing the account', () => {
   it("saves the web app's account when nobody is at a terminal, and says where you're working", async () => {
     stubAccountsHelio();
     await run('auth', 'login');
-    expect(readConfig()).toMatchObject({ 'access-token': 'tok-new', 'account-id': ZAZZLE.id, 'account-name': 'Zazzle' });
-    expect(printed()).toContain('Working in Zazzle. Change it with `helio-cli accounts use <name or id>`.');
+    expect(readConfig()).toMatchObject({ 'access-token': 'tok-new', 'account-id': GLOBEX.id, 'account-name': 'Globex' });
+    expect(printed()).toContain('Working in Globex. Change it with `helio-cli accounts use <name or id>`.');
   });
 
   it('keeps an account chosen earlier when Helio still allows it', async () => {
@@ -183,7 +183,7 @@ describe('auth login: choosing the account', () => {
     writeConfig({ 'access-token': 'tok-old', 'account-id': ZURB.id, 'account-name': 'ZURB' });
     stubAccountsHelio({ refuse: ZURB.id });
     await run('auth', 'login');
-    expect(readConfig()['account-id']).toBe(ZAZZLE.id);
+    expect(readConfig()['account-id']).toBe(GLOBEX.id);
   });
 
   it('signs in anyway when Helio cannot list accounts', async () => {
@@ -213,7 +213,7 @@ describe('auth status: the account', () => {
     writeConfig({ 'access-token': 'tok', 'token-expires-at': future });
     stubAccountsHelio();
     await run('auth', 'status');
-    expect(printed()).toContain('Account: Zazzle (following the account picked in the Helio web app)');
+    expect(printed()).toContain('Account: Globex (following the account picked in the Helio web app)');
   });
 
   it('reports a refused account as an account problem, not a rejected sign-in', async () => {

@@ -17,9 +17,9 @@ import { registerAssetsCommand } from './commands/assets.js';
 import { registerUpdateCommand } from './commands/update.js';
 import { startUpdateCheck } from './update-check.js';
 
-const pkg = JSON.parse(
-  readFileSync(new URL('../package.json', import.meta.url), 'utf-8'),
-) as { version: string };
+const readPkg = () =>
+  JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf-8')) as { version: string };
+const pkg = readPkg();
 
 // Detect --output json before Commander parses so parse-time errors are also JSON.
 const rawIdx = process.argv.indexOf('--output');
@@ -68,7 +68,7 @@ registerAccountsCommand(program);
 registerConfigCommand(program);
 registerStatusCommand(program);
 registerDoctorCommand(program, pkg.version);
-registerUpdateCommand(program, pkg.version);
+registerUpdateCommand(program, pkg.version, () => readPkg().version);
 registerGuideCommand(program);
 
 // Resource commands

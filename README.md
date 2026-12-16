@@ -45,13 +45,13 @@ If you can use more than one Helio account, `auth login` asks which one to work 
 ```bash
 helio-cli accounts list                  # the accounts you can work in (* = where commands work now)
 helio-cli accounts list --search zaz     # Helio admins search every account
-helio-cli accounts use "Zazzle"          # work there from now on (name or id)
+helio-cli accounts use "Globex"          # work there from now on (name or id)
 helio-cli accounts current               # where the next command will work, and why
 helio-cli --account ZURB tests list      # one command somewhere else
 helio-cli accounts clear                 # go back to the account picked in the Helio web app
 ```
 
-Helio checks every account you name: one you can't use answers 403, and one that doesn't exist answers 404. Writes print the account they landed in on stderr (`Account: Zazzle`, or `Account: ZURB (all accounts)` for a Helio admin working as ZURB).
+Helio checks every account you name: one you can't use answers 403, and one that doesn't exist answers 404. Writes print the account they landed in on stderr (`Account: Globex`, or `Account: ZURB (all accounts)` for a Helio admin working as ZURB).
 
 Account precedence for a browser sign-in (first wins):
 

@@ -14,10 +14,10 @@ const GUIDE = `
   The sign-in acts as you and lasts 30 days. If you can use more than one Helio account,
   auth login asks which one to work in. Change it any time:
     $ helio-cli accounts list              # the accounts you can work in (* = current)
-    $ helio-cli accounts use "Zazzle"      # work there from now on (name or id)
+    $ helio-cli accounts use "Globex"      # work there from now on (name or id)
     $ helio-cli --account ZURB tests list  # one command somewhere else
     $ helio-cli accounts clear             # follow the account picked in the Helio web app
-  Writes print the account they landed in (Account: Zazzle) on stderr.
+  Writes print the account they landed in (Account: Globex) on stderr.
 
   For scripts and CI, use an account's API keys instead. Get them from
   \x1b[4mhttps://my.helio.app/account/organization\x1b[0m (scroll to API section), then:

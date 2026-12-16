@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.17.1
+
+### Fixed
+- **`helio-cli update` gets the newest version even minutes after a release**
+  (ZURB-5013). npm reuses its saved list of versions for up to five minutes, so
+  `update` could reinstall the version you had and then say it had updated. It
+  now asks npm for a fresh list.
+- `update` checks the installed version before it says "Updated". If it's still
+  the old one, it says so, gives the command to run, and exits 1.
+
 ## 0.17.0
 
 Ships against zurb/helio ZURB-4837 (CSV exports in the Public API). Publish
@@ -47,7 +57,7 @@ say Helio doesn't support choosing an account yet.
   and you're at a terminal (Enter keeps the current one); otherwise it keeps
   the account chosen earlier if Helio still allows it, or the web app's.
 - Writes print the account they landed in on stderr, once per command:
-  `Account: Zazzle`, or `Account: ZURB (all accounts)` for a Helio admin
+  `Account: Globex`, or `Account: ZURB (all accounts)` for a Helio admin
   working as ZURB. Text mode with a browser sign-in only.
 
 ### Changed

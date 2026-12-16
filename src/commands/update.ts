@@ -47,9 +47,12 @@ function installFailureHint(code: number | null): string {
   );
 }
 
+// npm reuses a package's saved listing for up to five minutes, so right after a
+// release @latest could be the version you have. --prefer-online makes it ask
+// again (ZURB-5013).
 function runNpmInstall(): Promise<void> {
   return new Promise((resolve, reject) => {
-    const child = spawn('npm', ['install', '-g', `${PACKAGE_NAME}@latest`], {
+    const child = spawn('npm', ['install', '-g', `${PACKAGE_NAME}@latest`, '--prefer-online'], {
       stdio: isJsonMode() ? ['ignore', 'ignore', 'inherit'] : 'inherit',
       shell: process.platform === 'win32',
     });
@@ -64,7 +67,12 @@ function runNpmInstall(): Promise<void> {
   });
 }
 
-export function registerUpdateCommand(program: Command, currentVersion: string): void {
+export function registerUpdateCommand(
+  program: Command,
+  currentVersion: string,
+  // Reads the version on disk, which npm has just replaced.
+  installedVersion: () => string,
+): void {
   program
     .command('update')
     .description('Update helio-cli to the latest published version')
@@ -108,6 +116,15 @@ export function registerUpdateCommand(program: Command, currentVersion: string):
       }
       await runNpmInstall();
       writeUpdateCache({ lastCheckedAt: Date.now(), latestVersion: latest });
+
+      // npm can finish without bringing the new version, so look before saying it did.
+      const installed = installedVersion();
+      if (isNewerVersion(latest, installed)) {
+        throw new Error(
+          `npm finished, but this is still helio-cli ${installed} (latest ${latest}). ` +
+            `Run: npm install -g ${PACKAGE_NAME}@${latest} --prefer-online`,
+        );
+      }
 
       if (isJsonMode()) {
         printJson({ current: currentVersion, latest, updateAvailable: true, updated: true });

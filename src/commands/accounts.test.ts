@@ -19,16 +19,16 @@ const { ACCOUNTS_UNSUPPORTED } = await import('../client.js');
 const { resetAccountNotices } = await import('../accounts.js');
 
 const ZURB = { id: '01H00000000000000000000ZRB', name: 'ZURB', role: 'owner' };
-const ZAZZLE = { id: '01JDQY5F7A9EKMQ821Q72DBD02', name: 'Zazzle', role: 'helio_admin' };
-const LABS = { id: '01JDQY5F7A9EKMQ821Q72DBD03', name: 'Zazzle Labs', role: 'member' };
-const known = [ZURB, ZAZZLE, LABS];
+const GLOBEX = { id: '01ABCDEFGHJKMNPQRSTVWXYZ02', name: 'Globex', role: 'helio_admin' };
+const LABS = { id: '01ABCDEFGHJKMNPQRSTVWXYZ03', name: 'Globex Labs', role: 'member' };
+const known = [ZURB, GLOBEX, LABS];
 
 type Call = { url: URL; method: string; headers: Record<string, string>; body?: string };
 let calls: Call[];
 let logs: string[];
 let errors: string[];
 /** The account Helio's web app has picked, which answers when no X-Helio-Account is sent. */
-let webAppAccount = ZAZZLE;
+let webAppAccount = GLOBEX;
 /** Set to make Helio ignore X-Helio-Account, like one deployed before ZURB-4813. */
 let ignoresHeader = false;
 let accountsRoute = true;
@@ -76,7 +76,7 @@ beforeEach(() => {
     delete process.env[k];
   }
   resetAccountNotices();
-  webAppAccount = ZAZZLE;
+  webAppAccount = GLOBEX;
   ignoresHeader = false;
   accountsRoute = true;
   calls = [];
@@ -104,7 +104,7 @@ afterAll(() => {
 
 describe('accounts use', () => {
   it('looks a name up, checks Helio will work there, and saves it', async () => {
-    webAppAccount = ZAZZLE;
+    webAppAccount = GLOBEX;
     await run('accounts', 'use', 'zurb');
 
     expect(calls[0].url.searchParams.get('q')).toBe('zurb');
@@ -117,7 +117,7 @@ describe('accounts use', () => {
     await run('accounts', 'use', LABS.id);
     expect(calls).toHaveLength(1);
     expect(calls[0].headers['X-Helio-Account']).toBe(LABS.id);
-    expect(readConfig()['account-name']).toBe('Zazzle Labs');
+    expect(readConfig()['account-name']).toBe('Globex Labs');
   });
 
   it("refuses when Helio didn't switch, and saves nothing", async () => {
@@ -171,20 +171,20 @@ describe('accounts current', () => {
 
   it('says when it follows the web app', async () => {
     await run('accounts', 'current');
-    expect(logs).toEqual(['Working in Zazzle (following the account picked in the Helio web app).']);
+    expect(logs).toEqual(['Working in Globex (following the account picked in the Helio web app).']);
   });
 
   it('lets --account win for one command', async () => {
     writeConfig({ 'access-token': 'tok', 'account-id': ZURB.id, 'account-name': 'ZURB' });
     await run('--account', 'labs', 'accounts', 'current');
-    expect(logs).toEqual(['Working in Zazzle Labs (from --account).']);
+    expect(logs).toEqual(['Working in Globex Labs (from --account).']);
   });
 
   it('gives JSON with the account and its source', async () => {
     process.env.HELIO_ACCOUNT = LABS.id;
     await run('--output', 'json', 'accounts', 'current');
     expect(JSON.parse(logs[0])).toEqual({
-      account: { id: LABS.id, name: 'Zazzle Labs', access: 'account' },
+      account: { id: LABS.id, name: 'Globex Labs', access: 'account' },
       account_source: 'env',
     });
   });
@@ -194,9 +194,9 @@ describe('accounts list', () => {
   it('marks where commands work now', async () => {
     await run('accounts', 'list');
     const table = logs.join('\n');
-    expect(table).toMatch(/\* Zazzle +01JDQY5F7A9EKMQ821Q72DBD02 +helio_admin/);
+    expect(table).toMatch(/\* Globex +01ABCDEFGHJKMNPQRSTVWXYZ02 +helio_admin/);
     expect(table).toMatch(/ {2}ZURB/);
-    expect(table).toContain('Working in Zazzle (following the account picked in the Helio web app).');
+    expect(table).toContain('Working in Globex (following the account picked in the Helio web app).');
   });
 
   it('passes --search as q', async () => {

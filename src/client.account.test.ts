@@ -11,12 +11,12 @@ let calls: Call[];
 let respond: (call: Call) => Response;
 let stderr: string[];
 
-const ZAZZLE = '01JDQY5F7A9EKMQ821Q72DBD02';
+const GLOBEX = '01ABCDEFGHJKMNPQRSTVWXYZ02';
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
 
-const actingHeaders = (name = 'Zazzle', access = 'account', id = ZAZZLE) => ({
+const actingHeaders = (name = 'Globex', access = 'account', id = GLOBEX) => ({
   'X-Helio-Account-Id': id,
   'X-Helio-Account-Name': encodeURIComponent(name),
   'X-Helio-Account-Access': access,
@@ -50,9 +50,9 @@ const tokenClient = (account?: AccountChoice) =>
 
 describe('X-Helio-Account', () => {
   it('is sent with a browser sign-in that chose an account by id', async () => {
-    await tokenClient({ ref: ZAZZLE, source: 'config' }).get('tests');
+    await tokenClient({ ref: GLOBEX, source: 'config' }).get('tests');
     expect(calls).toHaveLength(1);
-    expect(calls[0].init.headers['X-Helio-Account']).toBe(ZAZZLE);
+    expect(calls[0].init.headers['X-Helio-Account']).toBe(GLOBEX);
   });
 
   it('is not sent when no account is chosen', async () => {
@@ -68,17 +68,17 @@ describe('X-Helio-Account', () => {
   it('looks a name up once with GET /accounts?q=, then sends the id', async () => {
     respond = call =>
       call.url.includes('/accounts?')
-        ? json({ accounts: [{ id: ZAZZLE, name: 'Zazzle' }, { id: '01JDQY5F7A9EKMQ821Q72DBD03', name: 'Zazzle Labs' }] })
+        ? json({ accounts: [{ id: GLOBEX, name: 'Globex' }, { id: '01ABCDEFGHJKMNPQRSTVWXYZ03', name: 'Globex Labs' }] })
         : json({ ok: true }, 200, actingHeaders());
-    const client = tokenClient({ ref: 'zazzle', source: 'flag' });
+    const client = tokenClient({ ref: 'globex', source: 'flag' });
     await client.get('tests');
     await client.get('projects');
 
     expect(calls.map(c => new URL(c.url).pathname)).toEqual(['/api/public/accounts', '/api/public/tests', '/api/public/projects']);
-    expect(new URL(calls[0].url).searchParams.get('q')).toBe('zazzle');
+    expect(new URL(calls[0].url).searchParams.get('q')).toBe('globex');
     expect(calls[0].init.headers).not.toHaveProperty('X-Helio-Account');
-    expect(calls[1].init.headers['X-Helio-Account']).toBe(ZAZZLE);
-    expect(calls[2].init.headers['X-Helio-Account']).toBe(ZAZZLE);
+    expect(calls[1].init.headers['X-Helio-Account']).toBe(GLOBEX);
+    expect(calls[2].init.headers['X-Helio-Account']).toBe(GLOBEX);
   });
 
   it('refuses a name it cannot pin down', async () => {
@@ -88,19 +88,19 @@ describe('X-Helio-Account', () => {
 
   it('explains when Helio predates choosing an account (406 for an unknown path, or a plain 404)', async () => {
     respond = () => json({ error: 'Not Acceptable' }, 406);
-    await expect(tokenClient({ ref: 'Zazzle', source: 'flag' }).get('tests')).rejects.toThrow(ACCOUNTS_UNSUPPORTED);
+    await expect(tokenClient({ ref: 'Globex', source: 'flag' }).get('tests')).rejects.toThrow(ACCOUNTS_UNSUPPORTED);
     respond = () => new Response('Not Found', { status: 404, headers: { 'content-type': 'text/html' } });
-    await expect(tokenClient({ ref: 'Zazzle', source: 'flag' }).get('tests')).rejects.toThrow(ACCOUNTS_UNSUPPORTED);
+    await expect(tokenClient({ ref: 'Globex', source: 'flag' }).get('tests')).rejects.toThrow(ACCOUNTS_UNSUPPORTED);
   });
 
   it('is sent on multipart uploads too', async () => {
-    await tokenClient({ ref: ZAZZLE, source: 'config' }).postMultipart('assets', new FormData());
-    expect(calls[0].init.headers['X-Helio-Account']).toBe(ZAZZLE);
+    await tokenClient({ ref: GLOBEX, source: 'config' }).postMultipart('assets', new FormData());
+    expect(calls[0].init.headers['X-Helio-Account']).toBe(GLOBEX);
   });
 
   it("surfaces Helio's message when it refuses the account", async () => {
     respond = () => json({ code: 403, message: "This sign-in can't work in account 01X", type: 'Forbidden' }, 403);
-    await expect(tokenClient({ ref: ZAZZLE, source: 'config' }).get('tests')).rejects.toMatchObject({
+    await expect(tokenClient({ ref: GLOBEX, source: 'config' }).get('tests')).rejects.toMatchObject({
       status: 403,
       message: "This sign-in can't work in account 01X",
     });
@@ -112,8 +112,8 @@ describe('where a write landed', () => {
     const client = tokenClient();
     await client.post('tests', { name: 'a' });
     await client.post('tests', { name: 'b' });
-    expect(stderr).toEqual(['Account: Zazzle\n']);
-    expect(client.lastAccount).toEqual({ id: ZAZZLE, name: 'Zazzle', access: 'account' });
+    expect(stderr).toEqual(['Account: Globex\n']);
+    expect(client.lastAccount).toEqual({ id: GLOBEX, name: 'Globex', access: 'account' });
   });
 
   it('marks all-accounts access', async () => {
@@ -148,7 +148,7 @@ describe('where a write landed', () => {
 describe('a Helio that predates choosing an account', () => {
   it('warns once that the chosen account was not applied', async () => {
     respond = () => json({ ok: true });
-    const client = tokenClient({ ref: ZAZZLE, source: 'config' });
+    const client = tokenClient({ ref: GLOBEX, source: 'config' });
     await client.get('tests');
     await client.post('tests', {});
     expect(stderr).toEqual([`Warning: ${ACCOUNT_CHOICE_UNSUPPORTED}\n`]);
